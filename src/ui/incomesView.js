@@ -14,83 +14,166 @@ let currentModalIncome = null; // null = novo, object = editando
 let projectionStartMonth = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
 let projectionMonthsCount = 12;
 
-// Funções de Cálculo Tributário Brasileiro (Estimativas Realistas CLT & PJ)
+// Constantes Oficiais Tributárias Brasileiras (IRRF & INSS 2026 - Lei nº 15.270/2025 & Portaria MPS/MF nº 13/2026)
+export const INSS_CEILING_SALARY = 8475.55;
+export const INSS_MAX_CONTRIBUTION = 988.09;
+export const INSS_BRACKETS = [
+  { limit: 1621.00, rate: 0.075 },
+  { limit: 2902.84, rate: 0.09 },
+  { limit: 4354.27, rate: 0.12 },
+  { limit: 8475.55, rate: 0.14 }
+];
+
+export const IRRF_DEPENDENT_DEDUCTION = 189.59;
+export const IRRF_SIMPLIFIED_DEDUCTION = 607.20; // 25% de 2.428,80
+export const IRRF_BRACKETS = [
+  { limit: 2428.80, rate: 0.0, deduction: 0.0 },
+  { limit: 2826.65, rate: 0.075, deduction: 182.16 },
+  { limit: 3751.05, rate: 0.15, deduction: 394.16 },
+  { limit: 4664.68, rate: 0.225, deduction: 675.49 },
+  { limit: Infinity, rate: 0.275, deduction: 908.73 }
+];
+
+// Cálculo de Contribuição Previdenciária Progressiva (INSS 2026)
+export function calculateINSS(grossSalary) {
+  const gross = Math.max(0, parseFloat(grossSalary) || 0);
+  const sal = Math.min(gross, INSS_CEILING_SALARY);
+  if (sal <= 0) return 0;
+
+  let inss = 0;
+  let prevLimit = 0;
+  for (const b of INSS_BRACKETS) {
+    if (sal > prevLimit) {
+      const taxableInBracket = Math.min(sal, b.limit) - prevLimit;
+      inss += taxableInBracket * b.rate;
+      prevLimit = b.limit;
+    } else {
+      break;
+    }
+  }
+  return Math.min(inss, INSS_MAX_CONTRIBUTION);
+}
+
+// Cálculo da Redução Especial do IRRF (Lei nº 15.270/2025 - Vigência 2026)
+// Até R$ 5.000,00: redução máxima de até R$ 312,89 (zera o imposto devido)
+// De R$ 5.000,01 a R$ 7.350,00: R$ 978,62 - (0,133145 * Rendimentos Tributáveis)
+// Acima de R$ 7.350,00: redução = 0
+export function calculateIRRFReduction(grossTaxableIncome, rawIRRF) {
+  const income = Math.max(0, parseFloat(grossTaxableIncome) || 0);
+  const rawTax = Math.max(0, parseFloat(rawIRRF) || 0);
+  if (income <= 0 || rawTax <= 0) return 0;
+
+  if (income <= 5000.00) {
+    // Redução de até R$ 312,89, zerando o imposto apurado na faixa
+    return Math.min(rawTax, 312.89);
+  } else if (income <= 7350.00) {
+    const calculatedRed = 978.62 - (0.133145 * income);
+    const reduction = Math.max(0, calculatedRed);
+    return Math.min(rawTax, reduction);
+  }
+  return 0;
+}
+
+// Funções de Cálculo Tributário Brasileiro (Estimativas Realistas CLT & PJ 2026)
 export function calculateCLTEstimates(grossSalary, dependents = 0, otherDeductions = 0) {
-  const gross = parseFloat(grossSalary) || 0;
+  const gross = Math.max(0, parseFloat(grossSalary) || 0);
+  const depsCount = Math.max(0, parseInt(dependents, 10) || 0);
+  const other = Math.max(0, parseFloat(otherDeductions) || 0);
+
   if (gross <= 0) {
     return {
       grossSalary: 0,
       inss: 0,
-      inssRateEffective: 0,
+      inssRateEffective: "0",
       irrf: 0,
-      irrfRateEffective: 0,
+      irrfRaw: 0,
+      irrfReduction: 0,
+      irrfRateEffective: "0",
       netSalary: 0,
       thirteenth: 0,
       vacationThird: 0,
-      annualProjection: 0
+      annualProjection: 0,
+      dependents: 0,
+      dependentDeduction: 0,
+      otherDeductions: 0,
+      legalDeductionsTotal: 0,
+      simplifiedDeduction: IRRF_SIMPLIFIED_DEDUCTION,
+      deductionMethod: "simplified",
+      deductionUsed: 0,
+      baseIRRF: 0,
+      appliedRate: 0,
+      appliedDeduction: 0
     };
   }
 
-  // 1. Tabela Progressiva INSS 2025/2026
-  // Faixa 1: até R$ 1.518,00 -> 7.5%
-  // Faixa 2: de R$ 1.518,01 até R$ 2.793,88 -> 9%
-  // Faixa 3: de R$ 2.793,89 até R$ 4.190,83 -> 12%
-  // Faixa 4: de R$ 4.190,84 até R$ 8.157,41 (Teto) -> 14%
-  const tetoINSS = 8157.41;
-  const salINSS = Math.min(gross, tetoINSS);
-  let inss = 0;
+  // 1. Tabela Progressiva INSS 2026
+  const inssRaw = calculateINSS(gross);
+  const inss = Math.round(inssRaw * 100) / 100;
 
-  if (salINSS <= 1518.00) {
-    inss = salINSS * 0.075;
-  } else if (salINSS <= 2793.88) {
-    inss = (1518.00 * 0.075) + ((salINSS - 1518.00) * 0.09);
-  } else if (salINSS <= 4190.83) {
-    inss = (1518.00 * 0.075) + ((2793.88 - 1518.00) * 0.09) + ((salINSS - 2793.88) * 0.12);
-  } else {
-    inss = (1518.00 * 0.075) + ((2793.88 - 1518.00) * 0.09) + ((4190.83 - 2793.88) * 0.12) + ((salINSS - 4190.83) * 0.14);
+  // 2. Comparativo de Deduções do IRRF 2026 (Regra do Desconto Simplificado Mensal)
+  // Cenário A: Deduções Legais (INSS + Dependentes * 189,59 + Outras Deduções Oficiais)
+  const dependentDeduction = depsCount * IRRF_DEPENDENT_DEDUCTION;
+  const legalDeductionsTotal = inss + dependentDeduction + other;
+
+  // Cenário B: Desconto Simplificado Mensal (R$ 607,20)
+  // A legislação oficial estabelece o uso automático da opção mais vantajosa (menor base/imposto).
+  const useSimplified = IRRF_SIMPLIFIED_DEDUCTION > legalDeductionsTotal;
+  const deductionUsed = useSimplified ? IRRF_SIMPLIFIED_DEDUCTION : legalDeductionsTotal;
+  const deductionMethod = useSimplified ? "simplified" : "legal";
+
+  const baseIRRF = Math.max(0, gross - deductionUsed);
+
+  // 3. Tabela Progressiva Mensal do IRRF 2026
+  let rawIRRF = 0;
+  let appliedRate = 0;
+  let appliedDeduction = 0;
+
+  if (baseIRRF > 0) {
+    for (const bracket of IRRF_BRACKETS) {
+      if (baseIRRF <= bracket.limit) {
+        appliedRate = bracket.rate;
+        appliedDeduction = bracket.deduction;
+        rawIRRF = Math.max(0, (baseIRRF * appliedRate) - appliedDeduction);
+        break;
+      }
+    }
   }
-  inss = Math.min(inss, 951.63); // Teto máximo de recolhimento aproximado
+  rawIRRF = Math.round(rawIRRF * 100) / 100;
 
-  // 2. Tabela Progressiva IRRF
-  // Base de Cálculo = Salário Bruto - INSS - (Dependentes * 189,59) - Outras Deduções Legais
-  const depDeduction = (parseInt(dependents, 10) || 0) * 189.59;
-  const baseIRRF = Math.max(0, gross - inss - depDeduction - (parseFloat(otherDeductions) || 0));
-  let irrf = 0;
+  // 4. Redução Especial do IRRF (Lei nº 15.270/2025)
+  const rawReduction = calculateIRRFReduction(gross, rawIRRF);
+  const irrfReduction = Math.round(rawReduction * 100) / 100;
+  const irrf = Math.max(0, Math.round((rawIRRF - irrfReduction) * 100) / 100);
 
-  // Desconto simplificado mínimo ou faixas da tabela IRRF:
-  // Até R$ 2.259,20 -> Isento
-  // De R$ 2.259,21 até R$ 2.826,65 -> 7.5% (dedução R$ 169,44)
-  // De R$ 2.826,66 até R$ 3.751,05 -> 15.0% (dedução R$ 381,44)
-  // De R$ 3.751,06 até R$ 4.664,68 -> 22.5% (dedução R$ 662,77)
-  // Acima de R$ 4.664,68 -> 27.5% (dedução R$ 896,00)
-  if (baseIRRF <= 2259.20) {
-    irrf = 0;
-  } else if (baseIRRF <= 2826.65) {
-    irrf = (baseIRRF * 0.075) - 169.44;
-  } else if (baseIRRF <= 3751.05) {
-    irrf = (baseIRRF * 0.15) - 381.44;
-  } else if (baseIRRF <= 4664.68) {
-    irrf = (baseIRRF * 0.225) - 662.77;
-  } else {
-    irrf = (baseIRRF * 0.275) - 896.00;
-  }
-  irrf = Math.max(0, irrf);
-
-  const netSalary = Math.max(0, gross - inss - irrf - (parseFloat(otherDeductions) || 0));
-  const thirteenth = netSalary; // Estimativa de 13º líquido
-  const vacationThird = netSalary / 3; // Estimativa de 1/3 de férias
-  const annualProjection = (netSalary * 12) + thirteenth + vacationThird;
+  // 5. Salário Líquido (Bruto - INSS - IRRF Final - Outras Deduções)
+  const netSalary = Math.max(0, Math.round((gross - inss - irrf - other) * 100) / 100);
+  const thirteenth = netSalary;
+  const vacationThird = Math.round((netSalary / 3) * 100) / 100;
+  const annualProjection = Math.round(((netSalary * 12) + thirteenth + vacationThird) * 100) / 100;
 
   return {
     grossSalary: gross,
-    inss: parseFloat(inss.toFixed(2)),
+    inss: inss,
     inssRateEffective: gross > 0 ? ((inss / gross) * 100).toFixed(1) : "0",
-    irrf: parseFloat(irrf.toFixed(2)),
+    irrf: irrf,
+    irrfRaw: rawIRRF,
+    irrfReduction: irrfReduction,
     irrfRateEffective: gross > 0 ? ((irrf / gross) * 100).toFixed(1) : "0",
-    netSalary: parseFloat(netSalary.toFixed(2)),
-    thirteenth: parseFloat(thirteenth.toFixed(2)),
-    vacationThird: parseFloat(vacationThird.toFixed(2)),
-    annualProjection: parseFloat(annualProjection.toFixed(2))
+    netSalary: netSalary,
+    thirteenth: thirteenth,
+    vacationThird: vacationThird,
+    annualProjection: annualProjection,
+    // Metadados transparentes do cálculo:
+    dependents: depsCount,
+    dependentDeduction: Math.round(dependentDeduction * 100) / 100,
+    otherDeductions: other,
+    legalDeductionsTotal: Math.round(legalDeductionsTotal * 100) / 100,
+    simplifiedDeduction: IRRF_SIMPLIFIED_DEDUCTION,
+    deductionMethod: deductionMethod,
+    deductionUsed: Math.round(deductionUsed * 100) / 100,
+    baseIRRF: Math.round(baseIRRF * 100) / 100,
+    appliedRate: appliedRate * 100,
+    appliedDeduction: appliedDeduction
   };
 }
 
@@ -656,6 +739,27 @@ export function renderIncomesView(container) {
                 <span id="clt-res-ferias" class="text-xs font-bold text-emerald-600 dark:text-emerald-400">R$ 0,00</span>
               </div>
             </div>
+
+            <!-- Detalhamento Transparente do IRRF 2026 -->
+            <div id="clt-irrf-breakdown" class="p-2.5 rounded-lg bg-blue-100/50 dark:bg-blue-950/40 border border-blue-200/60 dark:border-blue-900/50 space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+              <div class="flex items-center justify-between font-semibold">
+                <span>Base de Cálculo IRRF:</span>
+                <span id="clt-res-base-irrf" class="font-bold text-slate-800 dark:text-slate-200">R$ 0,00</span>
+              </div>
+              <div class="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
+                <span>Método mais vantajoso:</span>
+                <span id="clt-res-method" class="font-semibold text-blue-600 dark:text-blue-400">Desconto Simplificado</span>
+              </div>
+              <div class="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
+                <span>Alíquota / Parcela a Deduzir:</span>
+                <span id="clt-res-rate-deduction" class="font-semibold text-slate-700 dark:text-slate-300">0% (R$ 0,00)</span>
+              </div>
+              <div id="clt-reduction-row" class="flex items-center justify-between text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+                <span>Redução Especial (Lei 15.270):</span>
+                <span id="clt-res-reduction">- R$ 0,00</span>
+              </div>
+            </div>
+
             <div class="text-[11px] text-blue-700 dark:text-blue-300 font-medium flex items-center justify-between">
               <span>Projeção Anual CLT (13º + Férias):</span>
               <span id="clt-res-annual" class="font-bold text-xs">R$ 0,00</span>
@@ -839,6 +943,11 @@ function attachIncomesEvents(container) {
   const cltRes13 = container.querySelector("#clt-res-13");
   const cltResFerias = container.querySelector("#clt-res-ferias");
   const cltResAnnual = container.querySelector("#clt-res-annual");
+  const cltResBaseIRRF = container.querySelector("#clt-res-base-irrf");
+  const cltResMethod = container.querySelector("#clt-res-method");
+  const cltResRateDeduction = container.querySelector("#clt-res-rate-deduction");
+  const cltResReduction = container.querySelector("#clt-res-reduction");
+  const cltReductionRow = container.querySelector("#clt-reduction-row");
 
   const boxPJ = container.querySelector("#box-pj-assistant");
   const inputPJTaxRate = container.querySelector("#pj-tax-rate");
@@ -866,6 +975,26 @@ function attachIncomesEvents(container) {
       cltRes13.textContent = formatCurrency(clt.thirteenth);
       cltResFerias.textContent = formatCurrency(clt.vacationThird);
       cltResAnnual.textContent = formatCurrency(clt.annualProjection);
+
+      if (cltResBaseIRRF) {
+        cltResBaseIRRF.textContent = formatCurrency(clt.baseIRRF);
+      }
+      if (cltResMethod) {
+        cltResMethod.textContent = clt.deductionMethod === "simplified"
+          ? `Desconto Simplificado (${formatCurrency(clt.simplifiedDeduction)})`
+          : `Deduções Legais (${formatCurrency(clt.deductionUsed)})`;
+      }
+      if (cltResRateDeduction) {
+        cltResRateDeduction.textContent = `${clt.appliedRate}% (Ded. ${formatCurrency(clt.appliedDeduction)})`;
+      }
+      if (cltResReduction && cltReductionRow) {
+        if (clt.irrfReduction > 0) {
+          cltReductionRow.classList.remove("hidden");
+          cltResReduction.textContent = `- ${formatCurrency(clt.irrfReduction)}`;
+        } else {
+          cltReductionRow.classList.add("hidden");
+        }
+      }
 
       if (!inputNet.dataset.manualEdit && clt.netSalary > 0) {
         inputNet.value = clt.netSalary;
