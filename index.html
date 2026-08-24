@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR" class="h-full">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KipsonFlow | Gestão Financeira & Controle de Gastos</title>
+    <meta name="description" content="KipsonFlow - Aplicação financeira web profissional em Vanilla JavaScript com autenticação Firebase, controle de gastos fixos e variáveis e dashboard analítico." />
+    
+    <!-- PWA & Mobile Meta Tags -->
+    <meta name="theme-color" content="#2563eb" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="KipsonFlow" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  </head>
+  <body class="h-full bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased selection:bg-blue-600 selection:text-white transition-colors duration-200">
+    
+    <div id="app-root" class="min-h-screen flex flex-col md:flex-row">
+      <!-- Navbar / Sidebar Container (Sticky no Desktop para acompanhar a rolagem do conteúdo) -->
+      <div id="navbar-container" class="md:sticky md:top-0 md:h-screen md:shrink-0 z-30"></div>
+
+      <!-- Main Content Area -->
+      <div id="content-wrapper" class="flex-1 flex flex-col min-w-0 min-h-screen">
+        <div id="header-container"></div>
+        <main id="main-container" class="flex-1"></main>
+      </div>
+    </div>
+
+    <!-- Toast Notifications Container -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-auto max-w-sm w-full px-4 sm:px-0"></div>
+
+    <!-- Modais -->
+    <div id="modal-expense-container"></div>
+    <div id="modal-config-container"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
+

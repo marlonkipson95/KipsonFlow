@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#1d4ed8" />
+    </linearGradient>
+    <linearGradient id="kGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#e2e8f0" />
+    </linearGradient>
+  </defs>
+  <!-- Background Rounded Rect -->
+  <rect width="512" height="512" rx="128" fill="url(#bgGrad)" />
+  <!-- Card Outline Overlay -->
+  <rect x="80" y="80" width="352" height="352" rx="64" fill="none" stroke="#60a5fa" stroke-width="8" stroke-opacity="0.3" />
+  <!-- Minimalist Stylized 'K' and Flow Bars -->
+  <path d="M150 144 H190 C201 144 210 153 210 164 V348 C210 359 201 368 190 368 H150 C139 368 130 359 130 348 V164 C130 153 139 144 150 144 Z M230 256 L316 154 C324 144.5 338 144 347.5 152 C357 160 357.5 174 349.5 183.5 L276 270 L356 348.5 C364.5 357 364 371 355.5 379.5 C347 388 333 387.5 324.5 379 L246 302 L230 318 V256 Z" fill="url(#kGrad)" />
+  <!-- Financial Accent Dot -->
+  <circle cx="356" cy="256" r="22" fill="#34d399" />
+</svg>

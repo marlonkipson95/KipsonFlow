@@ -1,0 +1,173 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile and metadata",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "email"]
+    },
+    "Card": {
+      "title": "Card",
+      "description": "Credit and debit cards",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "brand": { "type": "string" },
+        "limit": { "type": "number" },
+        "closingDay": { "type": "number" },
+        "dueDay": { "type": "number" },
+        "color": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "name"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "User financial expenses",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "description": { "type": "string" },
+        "amount": { "type": "number" },
+        "date": { "type": "string" },
+        "category": { "type": "string" },
+        "type": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "cardId": { "type": "string" },
+        "bankId": { "type": "string" },
+        "paid": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "description", "amount"]
+    },
+    "Bank": {
+      "title": "Bank",
+      "description": "User bank accounts",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "initialBalance": { "type": "number" },
+        "currentBalance": { "type": "number" },
+        "color": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "name"]
+    },
+    "Income": {
+      "title": "Income",
+      "description": "User income and salary records",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "description": { "type": "string" },
+        "amount": { "type": "number" },
+        "date": { "type": "string" },
+        "bankId": { "type": "string" },
+        "received": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "description", "amount"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "User custom expense categories",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "color": { "type": "string" },
+        "icon": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "name"]
+    },
+    "CardInvoice": {
+      "title": "CardInvoice",
+      "description": "Card monthly invoices",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "cardId": { "type": "string" },
+        "month": { "type": "string" },
+        "year": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paid": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "cardId", "month", "year"]
+    },
+    "BankTransaction": {
+      "title": "BankTransaction",
+      "description": "Bank account statement transactions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "bankId": { "type": "string" },
+        "amount": { "type": "number" },
+        "type": { "type": "string" },
+        "description": { "type": "string" },
+        "date": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "bankId", "amount", "type"]
+    },
+    "DiagnosticPing": {
+      "title": "DiagnosticPing",
+      "description": "Diagnostic health check and ping documents",
+      "type": "object",
+      "properties": {
+        "test": { "type": "boolean" },
+        "timestamp": { "type": "string" },
+        "source": { "type": "string" }
+      },
+      "required": ["test", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User root document"
+    },
+    "/users/{userId}/cards/{cardId}": {
+      "schema": "Card",
+      "description": "User cards collection"
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": "Expense",
+      "description": "User expenses collection"
+    },
+    "/users/{userId}/banks/{bankId}": {
+      "schema": "Bank",
+      "description": "User banks collection"
+    },
+    "/users/{userId}/incomes/{incomeId}": {
+      "schema": "Income",
+      "description": "User incomes collection"
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": "Category",
+      "description": "User custom categories"
+    },
+    "/users/{userId}/cardInvoices/{invoiceId}": {
+      "schema": "CardInvoice",
+      "description": "User card invoices"
+    },
+    "/users/{userId}/bankTransactions/{transactionId}": {
+      "schema": "BankTransaction",
+      "description": "User bank transactions"
+    },
+    "/users/{userId}/_system/{docId}": {
+      "schema": "DiagnosticPing",
+      "description": "System diagnostics and connectivity pings"
+    }
+  }
+}

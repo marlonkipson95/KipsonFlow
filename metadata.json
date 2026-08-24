@@ -1,0 +1,6 @@
+{
+  "name": "KipsonFlow",
+  "description": "Aplicação web de gestão financeira e despesas desenvolvida em Vanilla JavaScript, HTML e Tailwind CSS, com autenticação Firebase (E-mail/Senha e Google), controle de despesas únicas, fixas contínuas e parceladas, Pastas de Controle mensal com projeção automática, formas de pagamento, importação/exportação CSV e dashboard analítico.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
