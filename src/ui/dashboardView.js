@@ -1,12 +1,18 @@
 /**
  * Tela de Dashboard Analítico Financeiro - FinanFlow (Vanilla JS)
  * Tema "Professional Polish"
- * Utiliza Vanilla JavaScript & Chart.js para gráficos interativos
+ * Suporte completo a:
+ * - Filtros integrados: Mês/Período, Cartão de Crédito e Responsável (Pessoal x Terceiros)
+ * - Módulo de Gestão de Gastos de Terceiros e Vinculação de PIX / Reembolsos
+ * - Visão de Liquidez Bancária e Movimentações PIX
+ * - Gráficos interativos com Chart.js
  */
 
 import { state } from "../state.js";
 import { updateExpense } from "../services/firebase.js";
 import { renderFinancialAnalysisTab } from "./dashboardAnalysisView.js";
+import { openPersonsModal } from "./personsModal.js";
+import { openLinkPixModal } from "./linkPixModal.js";
 import { Chart, registerables } from "chart.js";
 import { 
   formatCurrency, 
@@ -29,15 +35,25 @@ export function renderDashboardView(container) {
   const currentTab = state.dashboardTab || "overview";
 
   container.innerHTML = `
-    <div class="max-w-7xl mx-auto w-full p-4 sm:p-8 flex flex-col gap-6">
+    <div class="max-w-7xl mx-auto w-full p-3 sm:p-6 lg:p-8 flex flex-col gap-6">
       
       <!-- Sub-abas de Navegação do Dashboard -->
-      <div class="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
-        <button id="tab-dash-overview" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer ${currentTab === 'overview' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">
-          📊 Visão Geral
-        </button>
-        <button id="tab-dash-analysis" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer ${currentTab === 'financial_analysis' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">
-          📈 Análise Financeira
+      <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
+        <div class="flex items-center gap-2">
+          <button id="tab-dash-overview" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer ${currentTab === 'overview' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+            📊 Visão Geral & Controles
+          </button>
+          <button id="tab-dash-analysis" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer ${currentTab === 'financial_analysis' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+            📈 Análise Financeira
+          </button>
+        </div>
+
+        <!-- Botão de Acesso Rápido para Gerenciamento de Pessoas -->
+        <button id="btn-dash-manage-persons" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer shadow-xs">
+          <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path>
+          </svg>
+          <span>Gerenciar Pessoas</span>
         </button>
       </div>
 
@@ -51,6 +67,7 @@ export function renderDashboardView(container) {
   // Eventos de Troca de Aba
   const btnTabOverview = container.querySelector("#tab-dash-overview");
   const btnTabAnalysis = container.querySelector("#tab-dash-analysis");
+  const btnManagePersons = container.querySelector("#btn-dash-manage-persons");
 
   if (btnTabOverview) {
     btnTabOverview.addEventListener("click", () => {
@@ -61,6 +78,12 @@ export function renderDashboardView(container) {
   if (btnTabAnalysis) {
     btnTabAnalysis.addEventListener("click", () => {
       state.setDashboardTab("financial_analysis");
+    });
+  }
+
+  if (btnManagePersons) {
+    btnManagePersons.addEventListener("click", () => {
+      openPersonsModal();
     });
   }
 
@@ -76,6 +99,8 @@ function renderOverviewContent(container) {
   const dashboardMonth = state.dashboardMonth || `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
   const startDate = state.dashboardStartDate;
   const endDate = state.dashboardEndDate;
+  const selectedDashCardId = state.selectedDashboardCardId || "all";
+  const selectedDashPersonFilter = state.dashboardPersonFilter || "all";
 
   const [selYearStr, selMonthNumStr] = dashboardMonth.split("-");
   const selYear = parseInt(selYearStr, 10) || new Date().getFullYear();
@@ -89,7 +114,7 @@ function renderOverviewContent(container) {
   // Obter dados do período atual e anterior para cálculo comparativo
   const { currentExpenses: filtered, previousExpenses } = state.getDashboardData();
 
-  // 1. Cálculos Financeiros Período Atual
+  // 1. Cálculos Financeiros Gerais do Período Filtrado
   const totalAmount = filtered.reduce((acc, curr) => acc + (parseFloat(curr.amount) || 0), 0);
   const paidExpenses = filtered.filter(i => i.status === "Pago");
   const pendingExpenses = filtered.filter(i => i.status === "Pendente");
@@ -121,7 +146,40 @@ function renderOverviewContent(container) {
     diffPercent = (((totalAmount - prevTotalAmount) / prevTotalAmount) * 100).toFixed(1);
   }
 
-  // 3. Agrupamento por Categoria
+  // 3. Resumo por Pessoa & Terceiros (Gasto Pessoal vs Gasto de Terceiros e Reembolsos)
+  const personSummaryList = state.getDashboardPersonSummary({
+    period,
+    startDate,
+    endDate,
+    month: dashboardMonth,
+    cardId: selectedDashCardId
+  });
+
+  const myPersonSummary = personSummaryList.find(p => p.id === "me") || { spent: 0, reimbursed: 0, pendingReimbursement: 0 };
+  const thirdPartiesList = personSummaryList.filter(p => p.id !== "me" && p.spent > 0);
+  const totalThirdPartySpent = thirdPartiesList.reduce((acc, p) => acc + p.spent, 0);
+  const totalThirdPartyReimbursed = thirdPartiesList.reduce((acc, p) => acc + p.reimbursed, 0);
+  const totalThirdPartyPending = thirdPartiesList.reduce((acc, p) => acc + p.pendingReimbursement, 0);
+
+  // 4. Resumo de Cartão Selecionado (caso haja)
+  const cardSummary = state.getDashboardCardSummary({
+    cardId: selectedDashCardId,
+    period,
+    startDate,
+    endDate,
+    month: dashboardMonth,
+    personFilter: selectedDashPersonFilter
+  });
+
+  // 5. Resumo de Movimentações Bancárias & PIX
+  const bankingSummary = state.getDashboardBankingSummary({
+    period,
+    startDate,
+    endDate,
+    month: dashboardMonth
+  });
+
+  // 6. Agrupamento por Categoria
   const categoryTotals = {};
   filtered.forEach(item => {
     const cat = item.category || "Outros";
@@ -136,7 +194,7 @@ function renderOverviewContent(container) {
     }))
     .sort((a, b) => b.total - a.total);
 
-  // 4. Agrupamento por Forma de Pagamento
+  // 7. Agrupamento por Forma de Pagamento
   const paymentTotals = {};
   filtered.forEach(item => {
     const pay = item.paymentMethod || "Pix";
@@ -151,7 +209,7 @@ function renderOverviewContent(container) {
     }))
     .sort((a, b) => b.total - a.total);
 
-  // 5. Próximos Vencimentos (Contas pendentes ou agendadas ordenadas por vencimento)
+  // 8. Próximos Vencimentos
   const upcomingBills = state.expenses
     .filter(i => (i.status === "Pendente" || i.status === "Agendado"))
     .map(item => ({
@@ -162,12 +220,7 @@ function renderOverviewContent(container) {
     .sort((a, b) => a.dueInfo.diffDays - b.dueInfo.diffDays)
     .slice(0, 5);
 
-  // 6. Últimos Lançamentos Recentes
-  const recentExpenses = [...filtered]
-    .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0))
-    .slice(0, 5);
-
-  // 7. Saldos em Bancos, Poupança e Carteira
+  // 9. Saldos em Bancos e Carteira
   const banksList = state.banks || [];
   let totalBankAssets = 0;
   let totalCashAssets = 0;
@@ -181,81 +234,328 @@ function renderOverviewContent(container) {
   });
   const totalFinancialAssets = totalBankAssets + totalCashAssets;
 
-
   container.innerHTML = `
-    <section class="p-4 sm:p-8 flex flex-col gap-6 max-w-7xl mx-auto w-full">
+    <section class="flex flex-col gap-6 w-full">
       
-      <!-- Cabeçalho do Dashboard & Seletor de Período -->
-      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-            <span>📊 Visão Geral Financeira</span>
-          </h1>
-          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Indicadores executivos, despesas fixas x variáveis, formas de pagamento e próximos vencimentos
-          </p>
+      <!-- Barra Superior: Filtros Executivos (Mês, Cartão, Responsável) -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col gap-4">
+        
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
+              <span>📊 Dashboard & Controle Executivo</span>
+            </h1>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Gastos pessoais, controle de compras para terceiros, cartões e fluxo de pagamentos
+            </p>
+          </div>
+
+          <!-- Ação Rápida de Adicionar Despesa e Gerenciar Pessoas -->
+          <div class="flex items-center gap-2 flex-wrap">
+            <button id="btn-open-link-pix-top" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
+              <span>Vincular Pagamento / PIX</span>
+            </button>
+            <button id="btn-open-new-expense-dash" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-1">
+              <span>+ Nova Despesa</span>
+            </button>
+          </div>
         </div>
 
-        <!-- Controles de Filtro: Mês de Referência & Personalizado -->
-        <div class="flex items-center gap-2.5 flex-wrap">
-          <!-- Toggle Mês de Referência / Personalizado -->
-          <div class="inline-flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700 shrink-0 gap-1">
-            <button 
-              class="btn-dash-mode px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${period !== 'custom' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'}" 
-              data-mode="month"
-            >
-              Mês de Referência
-            </button>
-            <button 
-              class="btn-dash-mode px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${period === 'custom' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'}" 
-              data-mode="custom"
-            >
-              Personalizado
+        <!-- Grade de Filtros Integrados -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+          
+          <!-- Filtro 1: Período / Modo -->
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+              Período de Análise
+            </label>
+            <div class="flex items-center gap-1.5">
+              <div class="inline-flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0">
+                <button 
+                  class="btn-dash-mode px-2 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${period !== 'custom' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-400'}" 
+                  data-mode="month"
+                >
+                  Mês
+                </button>
+                <button 
+                  class="btn-dash-mode px-2 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${period === 'custom' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-400'}" 
+                  data-mode="custom"
+                >
+                  Personalizado
+                </button>
+              </div>
+
+              ${period !== 'custom' ? `
+                <input 
+                  type="month" 
+                  id="input-dash-month" 
+                  value="${dashboardMonth}" 
+                  class="flex-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white text-xs font-bold cursor-pointer" 
+                />
+              ` : `
+                <span class="text-[11px] text-slate-400">Datas abaixo</span>
+              `}
+            </div>
+          </div>
+
+          <!-- Filtro 2: Cartão de Crédito -->
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+              Cartão Vinculado
+            </label>
+            <select id="select-dash-card" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white text-xs font-semibold cursor-pointer">
+              <option value="all" ${selectedDashCardId === 'all' ? 'selected' : ''}>-- Todos os Cartões --</option>
+              ${(state.cards || []).map(c => `
+                <option value="${c.id}" ${selectedDashCardId === c.id ? 'selected' : ''}>
+                  ${escapeHtml(c.name)} (${c.bank || 'Banco'} - Venc. dia ${c.dueDay || 10})
+                </option>
+              `).join('')}
+            </select>
+          </div>
+
+          <!-- Filtro 3: Responsável / Pessoa -->
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+              Responsável (Pessoal / Terceiros)
+            </label>
+            <select id="select-dash-person" class="w-full px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-900 bg-indigo-50/50 dark:bg-indigo-950/20 text-slate-900 dark:text-white text-xs font-bold cursor-pointer">
+              <option value="all" ${selectedDashPersonFilter === 'all' ? 'selected' : ''}>Todas as Pessoas (Consolidado)</option>
+              <option value="me" ${selectedDashPersonFilter === 'me' ? 'selected' : ''}>👤 Apenas Meus Gastos (Eu)</option>
+              <option value="third_party" ${selectedDashPersonFilter === 'third_party' ? 'selected' : ''}>👥 Apenas Gastos de Terceiros (Geral)</option>
+              ${(state.persons || []).filter(p => p.id !== 'me').map(p => `
+                <option value="${p.id}" ${selectedDashPersonFilter === p.id ? 'selected' : ''}>
+                  👤 ${escapeHtml(p.name)}
+                </option>
+              `).join('')}
+            </select>
+          </div>
+
+          <!-- Status do Filtro & Limpeza -->
+          <div class="flex items-end gap-2">
+            <button id="btn-reset-dash-filters" class="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold transition-colors cursor-pointer">
+              Limpar Filtros
             </button>
           </div>
 
-          ${period !== 'custom' ? `
-            <!-- Seletor de Mês de Referência (igual ao da Análise Financeira) -->
-            <div class="flex items-center gap-2 flex-wrap">
-              <label for="input-dash-month" class="text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap">Mês:</label>
-              <input 
-                type="month" 
-                id="input-dash-month" 
-                value="${dashboardMonth}" 
-                class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white text-xs font-bold cursor-pointer" 
-              />
-              <button 
-                id="btn-dash-current-month" 
-                type="button"
-                class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                Mês Atual
-              </button>
-            </div>
-          ` : ''}
         </div>
+
+        <!-- Intervalo Personalizado (quando modo Personalizado estiver ativo) -->
+        ${period === 'custom' ? `
+          <div id="container-dash-custom" class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div class="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+              <div class="flex items-center gap-2">
+                <label class="text-xs font-semibold text-slate-600 dark:text-slate-400">De:</label>
+                <input type="date" id="dash-start-date" value="${startDate || ''}" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs" />
+              </div>
+              <div class="flex items-center gap-2">
+                <label class="text-xs font-semibold text-slate-600 dark:text-slate-400">Até:</label>
+                <input type="date" id="dash-end-date" value="${endDate || ''}" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs" />
+              </div>
+            </div>
+            <button id="btn-apply-dash-custom" class="w-full sm:w-auto px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition-colors cursor-pointer">
+              Aplicar Intervalo
+            </button>
+          </div>
+        ` : ''}
+
       </div>
 
-      <!-- Barra de Intervalo Personalizado (quando modo Personalizado estiver ativo) -->
-      ${period === 'custom' ? `
-        <div id="container-dash-custom" class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div class="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
-            <div class="w-full sm:w-auto flex items-center gap-2">
-              <label class="text-xs font-semibold text-slate-600 dark:text-slate-400">De:</label>
-              <input type="date" id="dash-start-date" value="${startDate || ''}" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-medium" />
+      <!-- PAINEL EXECUTIVO 1: SEPARAÇÃO PESSOAL vs TERCEIROS -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        
+        <!-- Card: Meus Gastos Pessoais Líquidos -->
+        <div class="bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900/60 rounded-2xl p-5 shadow-xs flex flex-col justify-between relative overflow-hidden">
+          <div class="absolute top-0 right-0 w-24 h-24 bg-blue-500/5 rounded-bl-full pointer-events-none"></div>
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">Meus Gastos Pessoais</span>
+              <span class="text-[11px] px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold">Eu</span>
             </div>
-            <div class="w-full sm:w-auto flex items-center gap-2">
-              <label class="text-xs font-semibold text-slate-600 dark:text-slate-400">Até:</label>
-              <input type="date" id="dash-end-date" value="${endDate || ''}" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-medium" />
-            </div>
+            <h3 class="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
+              ${formatCurrency(myPersonSummary.spent)}
+            </h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Despesas efetivas de consumo próprio
+            </p>
           </div>
-          <button id="btn-apply-dash-custom" class="w-full sm:w-auto px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-xs">
-            Aplicar Filtro
-          </button>
+          <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
+            <span>Total filtrado: <strong>${formatCurrency(totalAmount)}</strong></span>
+            <span>${totalAmount > 0 ? ((myPersonSummary.spent / totalAmount) * 100).toFixed(0) : 0}% do total</span>
+          </div>
+        </div>
+
+        <!-- Card: Gastos Feitos para Terceiros -->
+        <div class="bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-900/60 rounded-2xl p-5 shadow-xs flex flex-col justify-between relative overflow-hidden">
+          <div class="absolute top-0 right-0 w-24 h-24 bg-indigo-500/5 rounded-bl-full pointer-events-none"></div>
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Gastos p/ Terceiros</span>
+              <span class="text-[11px] px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold">${thirdPartiesList.length} pessoa(s)</span>
+            </div>
+            <h3 class="text-2xl sm:text-3xl font-black text-indigo-600 dark:text-indigo-400 tracking-tight">
+              ${formatCurrency(totalThirdPartySpent)}
+            </h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Compras passadas no seu cartão/dinheiro
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-indigo-600 dark:text-indigo-400 font-semibold">
+            <span>Já Reembolsado: ${formatCurrency(totalThirdPartyReimbursed)}</span>
+            <span>${totalThirdPartySpent > 0 ? ((totalThirdPartyReimbursed / totalThirdPartySpent) * 100).toFixed(0) : 0}%</span>
+          </div>
+        </div>
+
+        <!-- Card: Saldo Pendente a Receber de Terceiros -->
+        <div class="bg-white dark:bg-slate-900 border ${totalThirdPartyPending > 0 ? 'border-amber-200 dark:border-amber-900/60 bg-amber-50/10 dark:bg-amber-950/10' : 'border-emerald-200 dark:border-emerald-900/60'} rounded-2xl p-5 shadow-xs flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold uppercase tracking-wider ${totalThirdPartyPending > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}">
+                A Receber / Em Aberto
+              </span>
+              <span class="text-[11px] px-2 py-0.5 rounded-md ${totalThirdPartyPending > 0 ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'} font-bold">
+                ${totalThirdPartyPending > 0 ? 'Pendente' : 'Liquidado'}
+              </span>
+            </div>
+            <h3 class="text-2xl sm:text-3xl font-black ${totalThirdPartyPending > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'} tracking-tight">
+              ${formatCurrency(totalThirdPartyPending)}
+            </h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              ${totalThirdPartyPending > 0 ? 'Valores a serem pagos por terceiros a você' : 'Todas as despesas de terceiros foram quitadas'}
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">
+            <button id="btn-quick-link-pix-hero" class="w-full py-1.5 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-xs">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+              </svg>
+              <span>Vincular PIX / Dar Baixa</span>
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- PAINEL EXECUTIVO 2: DETALHAMENTO DE TERCEIROS E STATUS DE REEMBOLSO -->
+      ${thirdPartiesList.length > 0 ? `
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xs">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div>
+              <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <span>👥 Controle Individual de Terceiros</span>
+              </h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400">
+                Acompanhe o que cada pessoa gastou, o que já pagou e o saldo pendente
+              </p>
+            </div>
+            <button id="btn-open-persons-modal-body" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer">
+              + Cadastrar ou editar pessoas &rarr;
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            ${thirdPartiesList.map(person => {
+              const isPaid = person.pendingReimbursement <= 0.001;
+              const isPartial = person.reimbursed > 0 && !isPaid;
+              const statusColor = isPaid 
+                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' 
+                : isPartial 
+                ? 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300' 
+                : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300';
+
+              return `
+                <div class="p-4 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col justify-between">
+                  <div>
+                    <div class="flex items-center justify-between mb-2">
+                      <div class="flex items-center gap-2">
+                        <span class="w-3 h-3 rounded-full" style="background-color: ${person.color || '#6366F1'}"></span>
+                        <h4 class="font-bold text-sm text-slate-900 dark:text-white">${escapeHtml(person.name)}</h4>
+                      </div>
+                      <span class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${statusColor}">
+                        ${person.status}
+                      </span>
+                    </div>
+
+                    <div class="space-y-1 text-xs">
+                      <div class="flex items-center justify-between text-slate-500">
+                        <span>Total Gasto:</span>
+                        <strong class="text-slate-800 dark:text-slate-200">${formatCurrency(person.spent)}</strong>
+                      </div>
+                      <div class="flex items-center justify-between text-slate-500">
+                        <span>Reembolsado:</span>
+                        <span class="text-emerald-600 dark:text-emerald-400 font-semibold">${formatCurrency(person.reimbursed)}</span>
+                      </div>
+                      <div class="flex items-center justify-between pt-1 border-t border-slate-200 dark:border-slate-700">
+                        <span class="font-semibold text-slate-700 dark:text-slate-300">Pendente:</span>
+                        <strong class="${isPaid ? 'text-emerald-600' : 'text-rose-600 dark:text-rose-400'} font-bold">
+                          ${formatCurrency(person.pendingReimbursement)}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="mt-3 pt-2.5 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                    <span class="text-[11px] text-slate-400">${person.expensesCount} despesa(s)</span>
+                    <button 
+                      class="btn-link-pix-person text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                      data-person-id="${person.id}"
+                    >
+                      Vincular PIX &rarr;
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
         </div>
       ` : ''}
 
-      <!-- Seção Consolidada de Bancos e Saldos Disponíveis (FinanFlow Bancos) -->
+      <!-- PAINEL EXECUTIVO 3: SEÇÃO DO CARTÃO SELECIONADO (Quando houver cartão ativo no filtro) -->
+      ${cardSummary && cardSummary.card ? `
+        <div class="bg-gradient-to-br from-purple-900 via-indigo-900 to-slate-900 text-white rounded-2xl p-5 sm:p-6 shadow-md border border-purple-800/80">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/10">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="p-1.5 rounded-lg bg-purple-500/20 text-purple-300">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"></path></svg>
+                </span>
+                <h3 class="text-base font-bold text-white">${escapeHtml(cardSummary.cardName)} (${escapeHtml(cardSummary.card.bank || 'Banco')})</h3>
+              </div>
+              <p class="text-xs text-purple-200/70 mt-1">
+                Fatura de Vencimento Dia ${cardSummary.card.dueDay || 10} • Fechamento Dia ${cardSummary.card.closingDay || 3}
+              </p>
+            </div>
+            <button id="btn-dash-go-to-cards" class="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5 self-start sm:self-auto">
+              <span>Gerenciar Cartões</span>
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4">
+            <div class="p-3.5 rounded-xl bg-white/5 border border-white/10">
+              <p class="text-[11px] uppercase font-bold text-purple-200">Total na Fatura deste Cartão</p>
+              <p class="text-2xl font-black text-white mt-1">${formatCurrency(cardSummary.total)}</p>
+              <p class="text-[11px] text-purple-200/70 mt-0.5">${cardSummary.expensesCount} lançamento(s)</p>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-white/5 border border-white/10">
+              <p class="text-[11px] uppercase font-bold text-purple-200">Gasto Pessoal (Eu)</p>
+              <p class="text-2xl font-bold text-purple-200 mt-1">${formatCurrency(cardSummary.myShare)}</p>
+              <p class="text-[11px] text-purple-200/70 mt-0.5">Sua responsabilidade direta</p>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-white/5 border border-white/10">
+              <p class="text-[11px] uppercase font-bold text-purple-200">Gasto de Terceiros no Cartão</p>
+              <p class="text-2xl font-bold text-amber-300 mt-1">${formatCurrency(cardSummary.thirdPartyShare)}</p>
+              <p class="text-[11px] text-purple-200/70 mt-0.5">Valores a serem reembolsados</p>
+            </div>
+          </div>
+        </div>
+      ` : ''}
+
+      <!-- PAINEL EXECUTIVO 4: BANCOS & LIQUIDEZ DISPONÍVEL -->
       <div class="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 text-white rounded-2xl p-5 sm:p-6 shadow-md border border-slate-800">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-700/60">
           <div>
@@ -312,15 +612,13 @@ function renderOverviewContent(container) {
         ` : ''}
       </div>
 
-      <!-- 5 Cards de Métricas Principais (Estilo Executivo Professional Polish) -->
+      <!-- 5 Cards de Métricas Principais (Estilo Executivo) -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         
         <!-- Card 1: Total Despesas + Comparativo -->
         <div class="bg-white dark:bg-slate-900 p-5 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm flex flex-col justify-between">
           <div>
-            <div class="flex items-center justify-between mb-1">
-              <p class="text-[11px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">Total de Despesas</p>
-            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider mb-1">Total de Despesas</p>
             <h3 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">${formatCurrency(totalAmount)}</h3>
           </div>
           
@@ -403,37 +701,22 @@ function renderOverviewContent(container) {
           </div>
         </div>
 
-        <!-- Barra Proporcional Dupla -->
-        <div class="w-full bg-slate-100 dark:bg-slate-800 h-4 rounded-full overflow-hidden flex">
-          <div class="bg-blue-600 h-full transition-all duration-500" style="width: ${percentFixed}%" title="Despesas Fixas: ${formatCurrency(totalFixed)} (${percentFixed}%)"></div>
-          <div class="bg-indigo-500 h-full transition-all duration-500" style="width: ${percentVariable}%" title="Despesas Variáveis: ${formatCurrency(totalVariable)} (${percentVariable}%)"></div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
-          <div class="p-3 rounded-lg bg-blue-50/50 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/30">
-            <p class="text-[11px] font-bold text-blue-700 dark:text-blue-300 uppercase">Custos Fixos Totais</p>
-            <p class="text-lg font-bold text-slate-900 dark:text-white mt-0.5">${formatCurrency(totalFixed)}</p>
-            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">${fixedExpenses.length} lançamentos recorrentes cadastrados</p>
-          </div>
-
-          <div class="p-3 rounded-lg bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/30">
-            <p class="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 uppercase">Custos Variáveis Totais</p>
-            <p class="text-lg font-bold text-slate-900 dark:text-white mt-0.5">${formatCurrency(totalVariable)}</p>
-            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">${variableExpenses.length} despesas pontuais ou de consumo</p>
-          </div>
+        <div class="w-full bg-slate-100 dark:bg-slate-800 h-3 rounded-full overflow-hidden flex">
+          <div class="bg-blue-600 h-full transition-all duration-500" style="width: ${percentFixed}%"></div>
+          <div class="bg-indigo-500 h-full transition-all duration-500" style="width: ${percentVariable}%"></div>
         </div>
       </div>
 
-      <!-- Seção Principal de 2 Colunas: Gastos por Categoria + Formas de Pagamento -->
+      <!-- Grade com 2 Blocos: Categorias & Formas de Pagamento -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         
-        <!-- Bloco 1: Gastos por Categoria (com Valor, % e Navegação) -->
+        <!-- Bloco 1: Gastos por Categoria -->
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 shadow-sm flex flex-col justify-between">
           <div>
             <div class="flex items-center justify-between mb-4">
               <div>
                 <h4 class="font-bold text-slate-800 dark:text-slate-100 text-sm sm:text-base">Gastos por Categoria</h4>
-                <p class="text-xs text-slate-400">Total gasto e participação percentual</p>
+                <p class="text-xs text-slate-400">Distribuição percentual e valores absolutos</p>
               </div>
               <span class="text-xs px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold">
                 ${sortedCategories.length} categorias
@@ -478,7 +761,7 @@ function renderOverviewContent(container) {
           </button>
         </div>
 
-        <!-- Bloco 2: Gastos por Forma de Pagamento -->
+        <!-- Bloco 2: Gastos por Forma de Pagamento & PIX -->
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 shadow-sm flex flex-col justify-between">
           <div>
             <div class="flex items-center justify-between mb-4">
@@ -525,7 +808,7 @@ function renderOverviewContent(container) {
           </div>
 
           <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>Método mais utilizado: <strong class="text-slate-800 dark:text-slate-200">${sortedPayments[0]?.name || 'N/A'}</strong></span>
+            <span>Método principal: <strong class="text-slate-800 dark:text-slate-200">${sortedPayments[0]?.name || 'N/A'}</strong></span>
             <span>Total: <strong>${formatCurrency(totalAmount)}</strong></span>
           </div>
         </div>
@@ -600,17 +883,14 @@ function renderOverviewContent(container) {
           </button>
         </div>
 
-        <!-- Evolução dos Gastos (2 Spans) -->
+        <!-- Evolução dos Gastos no Tempo (2 Spans) -->
         <div class="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 shadow-sm flex flex-col justify-between">
           <div>
             <div class="flex items-center justify-between mb-4">
               <div>
-                <h4 class="font-bold text-slate-800 dark:text-slate-100 text-sm sm:text-base">Evolução Temporal dos Gastos</h4>
-                <p class="text-xs text-slate-400">Acompanhamento diário das movimentações registradas</p>
+                <h4 class="font-bold text-slate-800 dark:text-slate-100 text-sm sm:text-base">Evolução dos Gastos</h4>
+                <p class="text-xs text-slate-400">Distribuição cronológica dos lançamentos no período filtrado</p>
               </div>
-              <span class="text-xs px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold">
-                ${filtered.length} lançamentos
-              </span>
             </div>
 
             <div class="relative h-64 w-full">
@@ -618,132 +898,32 @@ function renderOverviewContent(container) {
             </div>
           </div>
 
-          <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-400">
-            <span>Sincronização em Nuvem: <strong>Cloud Firestore</strong></span>
-            <button id="btn-open-new-expense-dash" class="text-blue-600 dark:text-blue-400 font-semibold hover:underline cursor-pointer">
-              + Novo Lançamento
+          <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
+            <span>Média por lançamento: <strong>${filtered.length > 0 ? formatCurrency(totalAmount / filtered.length) : 'R$ 0,00'}</strong></span>
+            <button id="btn-view-all-expenses-bottom" class="text-blue-600 dark:text-blue-400 hover:underline font-semibold cursor-pointer">
+              Ver lista completa de despesas &rarr;
             </button>
           </div>
         </div>
 
       </div>
 
-      <!-- Tabela de Atividades Recentes -->
-      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden">
-        <div class="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center">
-          <div>
-            <h4 class="font-bold text-slate-800 dark:text-slate-100 text-sm sm:text-base">Atividades Recentes</h4>
-            <p class="text-xs text-slate-400">Últimos lançamentos financeiros cadastrados</p>
-          </div>
-          <button id="btn-view-all-expenses-bottom" class="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors cursor-pointer">
-            Ver todas as despesas &rarr;
-          </button>
-        </div>
-        
-        <div class="overflow-x-auto">
-          ${recentExpenses.length === 0 ? `
-            <div class="p-8 text-center text-xs text-slate-400">
-              Nenhuma despesa encontrada para o período selecionado.
-            </div>
-          ` : `
-            <table class="w-full text-sm text-left border-collapse">
-              <thead class="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 text-xs uppercase font-bold tracking-wider">
-                <tr>
-                  <th class="px-5 py-3 border-b border-slate-100 dark:border-slate-800">Data</th>
-                  <th class="px-5 py-3 border-b border-slate-100 dark:border-slate-800">Descrição</th>
-                  <th class="px-5 py-3 border-b border-slate-100 dark:border-slate-800">Categoria</th>
-                  <th class="px-5 py-3 border-b border-slate-100 dark:border-slate-800">Forma Pagto</th>
-                  <th class="px-5 py-3 border-b border-slate-100 dark:border-slate-800">Tipo de Lançamento</th>
-                  <th class="px-5 py-3 border-b border-slate-100 dark:border-slate-800">Valor</th>
-                  <th class="px-5 py-3 border-b border-slate-100 dark:border-slate-800">Status</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100 dark:divide-slate-800/60">
-                ${recentExpenses.map(item => {
-                  const cat = getCategoryInfo(item.category);
-                  const isPaid = item.status === "Pago";
-                  const isPending = item.status === "Pendente";
-                  const tipo = getTipoLancamento(item);
-                  const payMethod = item.paymentMethod || "Pix";
-                  const payInfo = getPaymentMethodInfo(payMethod);
-
-                  return `
-                    <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                      <td class="px-5 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap font-medium">
-                        ${formatDate(item.date)}
-                      </td>
-                      <td class="px-5 py-3 font-medium text-slate-800 dark:text-slate-200 text-xs sm:text-sm">
-                        ${escapeHtml(item.description)}
-                      </td>
-                      <td class="px-5 py-3 whitespace-nowrap">
-                        <span class="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider">
-                          ${cat.name}
-                        </span>
-                      </td>
-                      <td class="px-5 py-3 whitespace-nowrap">
-                        <span class="px-2 py-0.5 rounded text-[10px] font-medium ${payInfo.badge}">
-                          ${payMethod}
-                        </span>
-                      </td>
-                      <td class="px-5 py-3 whitespace-nowrap">
-                        ${tipo === 'parcelada' ? `
-                          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 dark:bg-purple-950 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-                            Parc. ${item.parcelaAtual || 1}/${item.numeroParcelas || 1}
-                          </span>
-                        ` : tipo === 'recorrente' ? `
-                          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                            Recorrente
-                          </span>
-                        ` : `
-                          <span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                            Única
-                          </span>
-                        `}
-                      </td>
-                      <td class="px-5 py-3 font-bold text-slate-900 dark:text-white text-xs sm:text-sm whitespace-nowrap">
-                        ${formatCurrency(item.amount)}
-                      </td>
-                      <td class="px-5 py-3 whitespace-nowrap">
-                        ${isPaid ? `
-                          <span class="text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-medium text-xs">
-                            <span class="text-[9px]">●</span> Pago
-                          </span>
-                        ` : isPending ? `
-                          <span class="text-amber-600 dark:text-amber-400 flex items-center gap-1 font-medium text-xs">
-                            <span class="text-[9px]">○</span> Pendente
-                          </span>
-                        ` : `
-                          <span class="text-sky-600 dark:text-sky-400 flex items-center gap-1 font-medium text-xs">
-                            <span class="text-[9px]">◷</span> Agendado
-                          </span>
-                        `}
-                      </td>
-                    </tr>
-                  `;
-                }).join('')}
-              </tbody>
-            </table>
-          `}
-        </div>
-      </div>
-
     </section>
   `;
 
-  attachDashboardEvents(container);
+  // Inicializa gráficos do Dashboard
   initDashboardCharts(container, filtered, sortedCategories, sortedPayments);
+
+  // Liga os eventos da visão geral
+  bindOverviewEvents(container);
 }
 
-function attachDashboardEvents(container) {
-  // Modo de Filtro (Mês de Referência vs Personalizado)
+function bindOverviewEvents(container) {
+  // Troca de Modo de Período (Mês de Referência vs Personalizado)
   container.querySelectorAll(".btn-dash-mode").forEach(btn => {
     btn.addEventListener("click", () => {
       const mode = btn.getAttribute("data-mode");
-      if (mode === "custom") {
-        state.setDashboardPeriod("custom");
-      } else {
-        state.setDashboardPeriod("month");
-      }
+      state.setDashboardPeriod(mode);
     });
   });
 
@@ -757,15 +937,51 @@ function attachDashboardEvents(container) {
     });
   }
 
-  // Botão Mês Atual no Seletor de Mês de Referência
-  const btnDashCurrentMonth = container.querySelector("#btn-dash-current-month");
-  if (btnDashCurrentMonth) {
-    btnDashCurrentMonth.addEventListener("click", () => {
+  // Filtro de Cartão de Crédito
+  const selectDashCard = container.querySelector("#select-dash-card");
+  if (selectDashCard) {
+    selectDashCard.addEventListener("change", (e) => {
+      state.setSelectedDashboardCardId(e.target.value);
+    });
+  }
+
+  // Filtro de Responsável / Pessoa
+  const selectDashPerson = container.querySelector("#select-dash-person");
+  if (selectDashPerson) {
+    selectDashPerson.addEventListener("change", (e) => {
+      state.setDashboardPersonFilter(e.target.value);
+    });
+  }
+
+  // Limpar Filtros
+  const btnResetFilters = container.querySelector("#btn-reset-dash-filters");
+  if (btnResetFilters) {
+    btnResetFilters.addEventListener("click", () => {
+      state.setSelectedDashboardCardId("all");
+      state.setDashboardPersonFilter("all");
       const now = new Date();
       const currentYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
       state.setDashboardMonth(currentYM);
+      state.setDashboardPeriod("month");
     });
   }
+
+  // Modal de Quitação / PIX
+  const btnOpenLinkPixTop = container.querySelector("#btn-open-link-pix-top");
+  const btnQuickLinkPixHero = container.querySelector("#btn-quick-link-pix-hero");
+  if (btnOpenLinkPixTop) btnOpenLinkPixTop.addEventListener("click", () => openLinkPixModal());
+  if (btnQuickLinkPixHero) btnQuickLinkPixHero.addEventListener("click", () => openLinkPixModal());
+
+  container.querySelectorAll(".btn-link-pix-person").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const pId = btn.getAttribute("data-person-id");
+      openLinkPixModal(null, pId);
+    });
+  });
+
+  // Modal de Gerenciar Pessoas
+  const btnOpenPersonsBody = container.querySelector("#btn-open-persons-modal-body");
+  if (btnOpenPersonsBody) btnOpenPersonsBody.addEventListener("click", () => openPersonsModal());
 
   // Aplicar Filtro Personalizado
   const btnApplyCustom = container.querySelector("#btn-apply-dash-custom");
@@ -783,7 +999,7 @@ function attachDashboardEvents(container) {
     });
   }
 
-  // Redirecionamento para a view de despesas
+  // Redirecionamentos
   const goToExpenses = (filtersToApply = {}) => {
     if (Object.keys(filtersToApply).length > 0) {
       state.setFilters(filtersToApply);
@@ -796,10 +1012,17 @@ function attachDashboardEvents(container) {
   const btnViewAllPending = container.querySelector("#btn-view-all-pending");
   const btnNewExpenseDash = container.querySelector("#btn-open-new-expense-dash");
   const btnGoToBanks = container.querySelector("#btn-dash-go-to-banks");
+  const btnGoToCards = container.querySelector("#btn-dash-go-to-cards");
 
   if (btnGoToBanks) {
     btnGoToBanks.addEventListener("click", () => {
       state.setCurrentView("banks");
+    });
+  }
+
+  if (btnGoToCards) {
+    btnGoToCards.addEventListener("click", () => {
+      state.setCurrentView("cards");
     });
   }
 

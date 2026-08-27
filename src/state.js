@@ -19,6 +19,7 @@ class AppState {
     this.banks = [];
     this.cardInvoices = [];
     this.bankTransactions = [];
+    this.persons = [{ id: "me", name: "Eu", isDefault: true, active: true }];
     this.currentView = "dashboard"; // "expenses" | "dashboard" | "folders" | "cards" | "incomes" | "banks" | "reports"
     this.authMode = "login"; // "login" | "register" | "forgot"
     this.isDemo = typeof localStorage !== "undefined" && localStorage.getItem("kipsonflow_is_demo") === "true";
@@ -26,6 +27,8 @@ class AppState {
     
     // Configurações das Abas do Dashboard ("overview" | "financial_analysis")
     this.dashboardTab = "overview";
+    this.selectedDashboardCardId = typeof localStorage !== "undefined" ? (localStorage.getItem("selected_dash_card_id") || "all") : "all";
+    this.dashboardPersonFilter = "all"; // "all" | string (personId) | Array<string>
 
     // Filtros da Aba de Análise Financeira
     const now = new Date();
@@ -141,6 +144,71 @@ class AppState {
   setCategories(categories) {
     this.categories = Array.isArray(categories) ? categories : [];
     this.notify("categories_changed", this.categories);
+  }
+
+  setPersons(persons) {
+    let cleaned = [];
+    if (Array.isArray(persons)) {
+      const seenIds = new Set();
+      const hasMe = persons.some(p => p && p.id === "me");
+      if (!hasMe) {
+        cleaned.push({ id: "me", name: "Eu", isDefault: true, active: true });
+        seenIds.add("me");
+      }
+
+      for (let i = 0; i < persons.length; i++) {
+        const item = persons[i];
+        if (!item || !item.id) continue;
+        if (seenIds.has(item.id)) continue;
+        seenIds.add(item.id);
+        if (item.id === "me") {
+          cleaned.push({ id: "me", name: "Eu", isDefault: true, active: true, ...item });
+        } else {
+          cleaned.push({
+            id: item.id,
+            name: (item.name || "").trim() || "Pessoa",
+            active: item.active !== false,
+            color: item.color || "#6366F1",
+            createdAt: item.createdAt || new Date().toISOString()
+          });
+        }
+      }
+    } else {
+      cleaned = [{ id: "me", name: "Eu", isDefault: true, active: true }];
+    }
+    this.persons = cleaned;
+    this.notify("persons_changed", this.persons);
+  }
+
+  getPersons(includeInactive = false) {
+    const list = Array.isArray(this.persons) && this.persons.length > 0
+      ? this.persons
+      : [{ id: "me", name: "Eu", isDefault: true, active: true }];
+    
+    if (includeInactive) return list;
+    return list.filter(p => p.active !== false);
+  }
+
+  getPersonById(personId) {
+    if (!personId || personId === "me") {
+      return { id: "me", name: "Eu", isDefault: true, active: true };
+    }
+    const found = (this.persons || []).find(p => p.id === personId);
+    if (found) return found;
+    return { id: personId, name: personId === "me" ? "Eu" : (personId || "Outro"), active: true };
+  }
+
+  setSelectedDashboardCardId(cardId) {
+    this.selectedDashboardCardId = cardId || "all";
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem("selected_dash_card_id", this.selectedDashboardCardId);
+    }
+    this.notify("dashboard_card_changed", this.selectedDashboardCardId);
+  }
+
+  setDashboardPersonFilter(filter) {
+    this.dashboardPersonFilter = filter || "all";
+    this.notify("dashboard_person_filter_changed", this.dashboardPersonFilter);
   }
 
   getCategories() {
@@ -1587,16 +1655,335 @@ class AppState {
     });
   }
 
+  // Verifica se uma despesa pertence ao filtro de pessoa selecionado
+  isExpenseOfPerson(expense, personFilter = this.dashboardPersonFilter) {
+    if (!expense) return false;
+    
+    // Se o filtro for "todos", inclui tudo
+    if (!personFilter || personFilter === "all" || (Array.isArray(personFilter) && personFilter.includes("all"))) {
+      return true;
+    }
+
+    const isCardExp = Boolean(expense.cardId || expense.cardName);
+
+    if (personFilter === "third_party") {
+      // Terceiros: Apenas despesas de cartão com personId explícito diferente de "me"
+      return isCardExp && Boolean(expense.personId && expense.personId !== "me");
+    }
+
+    if (personFilter === "me") {
+      // Gastos próprios: Despesas comuns (não cartão) ou despesas de cartão com personId === "me" (ou sem personId)
+      if (!isCardExp) return true;
+      return !expense.personId || expense.personId === "me";
+    }
+
+    // Se filtrou por uma pessoa específica (terceiro)
+    if (Array.isArray(personFilter)) {
+      if (personFilter.length === 0) return true;
+      return isCardExp && personFilter.includes(expense.personId);
+    }
+
+    return isCardExp && expense.personId === personFilter;
+  }
+
+  // Resumo do Cartão Selecionado no Dashboard (Total, Minha Parte, Terceiros)
+  getDashboardCardSummary(cardId = this.selectedDashboardCardId, { period = this.dashboardPeriod, startDate = this.dashboardStartDate, endDate = this.dashboardEndDate, month = this.dashboardMonth, personFilter = this.dashboardPersonFilter } = {}) {
+    if (!cardId || cardId === "all") {
+      // Se "Todos os Cartões" selecionado, consolida todos os cartões ativos
+      let total = 0;
+      let myShare = 0;
+      let thirdPartyShare = 0;
+      const byPerson = {};
+
+      const expenses = this.expenses.filter(e => {
+        if (!e.cardId && !e.cardName) return false;
+        // Filtra por período
+        if (period === "custom") {
+          if (!this.isDateInPeriod(e.date, "custom", startDate, endDate)) return false;
+        } else {
+          const ym = month || `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
+          if (!(e.date || "").startsWith(ym)) return false;
+        }
+        return this.isExpenseOfPerson(e, personFilter);
+      });
+
+      expenses.forEach(e => {
+        const amt = parseFloat(e.amount) || 0;
+        const isThirdParty = Boolean(e.personId && e.personId !== "me");
+        total += amt;
+        if (!isThirdParty) {
+          myShare += amt;
+        } else {
+          thirdPartyShare += amt;
+          const pId = e.personId;
+          const person = this.getPersonById(pId);
+          if (!byPerson[pId]) {
+            byPerson[pId] = {
+              id: pId,
+              name: person.name || "Outro",
+              total: 0,
+              count: 0
+            };
+          }
+          byPerson[pId].total += amt;
+          byPerson[pId].count += 1;
+        }
+      });
+
+      return {
+        cardId: "all",
+        cardName: "Todos os Cartões",
+        card: null,
+        total,
+        myShare,
+        thirdPartyShare,
+        byPerson: Object.values(byPerson),
+        expensesCount: expenses.length
+      };
+    }
+
+    const card = this.getCardById(cardId);
+    const cardName = card?.name || "Cartão";
+    
+    // Despesas deste cartão no período
+    const cardExpenses = (this.expenses || []).filter(e => {
+      const isThisCard = e.cardId === cardId || (e.cardName && card && e.cardName.toLowerCase() === card.name.toLowerCase());
+      if (!isThisCard) return false;
+
+      // Filtra por período
+      if (period === "custom") {
+        if (!this.isDateInPeriod(e.date, "custom", startDate, endDate)) return false;
+      } else {
+        const ym = month || `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
+        if (!(e.date || "").startsWith(ym)) return false;
+      }
+
+      return this.isExpenseOfPerson(e, personFilter);
+    });
+
+    let total = 0;
+    let myShare = 0;
+    let thirdPartyShare = 0;
+    const byPerson = {};
+
+    cardExpenses.forEach(e => {
+      const amt = parseFloat(e.amount) || 0;
+      const isThirdParty = Boolean(e.personId && e.personId !== "me");
+      total += amt;
+      if (!isThirdParty) {
+        myShare += amt;
+      } else {
+        thirdPartyShare += amt;
+        const pId = e.personId;
+        const person = this.getPersonById(pId);
+        if (!byPerson[pId]) {
+          byPerson[pId] = {
+            id: pId,
+            name: person.name || "Outro",
+            total: 0,
+            count: 0
+          };
+        }
+        byPerson[pId].total += amt;
+        byPerson[pId].count += 1;
+      }
+    });
+
+    const targetYM = month || `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
+    const invoice = card ? this.calculateCardInvoice(cardId, targetYM) : null;
+
+    return {
+      cardId,
+      cardName,
+      card,
+      invoice,
+      total,
+      myShare,
+      thirdPartyShare,
+      byPerson: Object.values(byPerson),
+      expensesCount: cardExpenses.length
+    };
+  }
+
+  // Resumo Financeiro por Pessoa no Dashboard (Gastos, Recebido, A Receber, Status)
+  // Regra: Somente despesas de cartão com personId explícito de terceiro entram no controle de terceiros
+  getDashboardPersonSummary({ period = this.dashboardPeriod, startDate = this.dashboardStartDate, endDate = this.dashboardEndDate, month = this.dashboardMonth, cardId = this.selectedDashboardCardId } = {}) {
+    const allPersons = this.getPersons(true); // Inclui pessoas cadastradas
+    const personsMap = new Map();
+
+    allPersons.forEach(p => {
+      personsMap.set(p.id, {
+        id: p.id,
+        name: p.name || "Pessoa",
+        isDefault: p.id === "me",
+        active: p.active !== false,
+        color: p.color || "#6366F1",
+        spent: 0,
+        reimbursed: 0,
+        pendingReimbursement: 0,
+        expensesCount: 0,
+        expenses: []
+      });
+    });
+
+    // Filtra todas as despesas do período (respeitando o filtro de cartão se ativo)
+    const targetExpenses = this.expenses.filter(e => {
+      if (cardId && cardId !== "all") {
+        const card = this.getCardById(cardId);
+        const matchCard = e.cardId === cardId || (card && e.cardName && e.cardName.toLowerCase() === card.name.toLowerCase());
+        if (!matchCard) return false;
+      }
+
+      if (period === "custom") {
+        return this.isDateInPeriod(e.date, "custom", startDate, endDate);
+      } else {
+        const ym = month || `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
+        return (e.date || "").startsWith(ym);
+      }
+    });
+
+    targetExpenses.forEach(e => {
+      const isCardExp = Boolean(e.cardId || e.cardName);
+      const amt = parseFloat(e.amount) || 0;
+
+      // Despesa de terceiro: OBRIGATORIAMENTE despesa de cartão + personId de terceiro
+      if (isCardExp && e.personId && e.personId !== "me") {
+        const pId = e.personId;
+        if (!personsMap.has(pId)) {
+          personsMap.set(pId, {
+            id: pId,
+            name: "Pessoa",
+            isDefault: false,
+            active: true,
+            color: "#6366F1",
+            spent: 0,
+            reimbursed: 0,
+            pendingReimbursement: 0,
+            expensesCount: 0,
+            expenses: []
+          });
+        }
+        const entry = personsMap.get(pId);
+        const reimb = parseFloat(e.reimbursedAmount) || (e.status === "Pago" ? amt : 0);
+        entry.spent += amt;
+        entry.reimbursed += reimb;
+        entry.expensesCount += 1;
+        entry.expenses.push(e);
+      } else {
+        // Gasto próprio (Minha parte / Eu): Não-cartão ou cartão próprio
+        const meEntry = personsMap.get("me");
+        if (meEntry) {
+          meEntry.spent += amt;
+          meEntry.expensesCount += 1;
+          meEntry.expenses.push(e);
+        }
+      }
+    });
+
+    // Calcula pendências e status para cada pessoa
+    const summaryList = Array.from(personsMap.values()).map(p => {
+      const pending = p.id === "me" ? 0 : Math.max(0, p.spent - p.reimbursed);
+      let status = "Sem gastos";
+      if (p.spent > 0) {
+        if (pending <= 0.001) {
+          status = "Quitado";
+        } else if (p.reimbursed > 0) {
+          status = "Parcial";
+        } else {
+          status = "Pendente";
+        }
+      }
+
+      return {
+        ...p,
+        pendingReimbursement: pending,
+        status
+      };
+    });
+
+    // Coloca "Eu" no topo e depois as pessoas com maior valor a receber ou gastos
+    return summaryList.sort((a, b) => {
+      if (a.id === "me") return -1;
+      if (b.id === "me") return 1;
+      return b.pendingReimbursement - a.pendingReimbursement || b.spent - a.spent;
+    });
+  }
+
+  // Resumo de Movimentações Bancárias do Período para o Dashboard
+  getDashboardBankingSummary({ period = this.dashboardPeriod, startDate = this.dashboardStartDate, endDate = this.dashboardEndDate, month = this.dashboardMonth } = {}) {
+    const txs = this.bankTransactions || [];
+    let filteredTxs = txs;
+
+    if (period === "custom") {
+      filteredTxs = txs.filter(t => this.isDateInPeriod(t.date, "custom", startDate, endDate));
+    } else {
+      const ym = month || `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
+      filteredTxs = txs.filter(t => (t.date || "").startsWith(ym));
+    }
+
+    let incomeTotal = 0;
+    let expenseTotal = 0;
+    let pixReceived = 0;
+    let pixSent = 0;
+    let transferCount = filteredTxs.length;
+
+    filteredTxs.forEach(t => {
+      const amt = parseFloat(t.amount) || 0;
+      const desc = (t.description || "").toLowerCase();
+      const cat = (t.category || "").toLowerCase();
+      const isPix = desc.includes("pix") || cat.includes("pix") || (t.paymentMethod && t.paymentMethod.toLowerCase() === "pix");
+
+      if (t.type === "INCOME") {
+        incomeTotal += amt;
+        if (isPix) pixReceived += amt;
+      } else {
+        expenseTotal += amt;
+        if (isPix) pixSent += amt;
+      }
+    });
+
+    const netMovement = incomeTotal - expenseTotal;
+
+    return {
+      incomeTotal,
+      expenseTotal,
+      pixReceived,
+      pixSent,
+      netMovement,
+      transferCount,
+      transactions: filteredTxs
+    };
+  }
+
   // Retorna despesas do Dashboard para o período ativo e período anterior (para comparação)
   getDashboardData() {
     let currentExpenses = [];
     let previousExpenses = [];
     const today = new Date();
 
+    const applyFilters = (list) => {
+      return list.filter(item => {
+        // Filtro de Cartão
+        if (this.selectedDashboardCardId && this.selectedDashboardCardId !== "all") {
+          const card = this.getCardById(this.selectedDashboardCardId);
+          const matchCard = item.cardId === this.selectedDashboardCardId || (card && item.cardName && item.cardName.toLowerCase() === card.name.toLowerCase());
+          if (!matchCard) return false;
+        }
+
+        // Filtro de Pessoa
+        if (!this.isExpenseOfPerson(item, this.dashboardPersonFilter)) {
+          return false;
+        }
+
+        return true;
+      });
+    };
+
     if (this.dashboardPeriod === "custom") {
-      currentExpenses = this.expenses.filter(item => 
+      const rawCurrent = this.expenses.filter(item => 
         this.isDateInPeriod(item.date, "custom", this.dashboardStartDate, this.dashboardEndDate)
       );
+      currentExpenses = applyFilters(rawCurrent);
 
       // Se há datas customizadas, calcula período equivalente anterior
       if (this.dashboardStartDate && this.dashboardEndDate) {
@@ -1612,18 +1999,21 @@ class AppState {
 
         const pStartStr = prevStart.toISOString().split("T")[0];
         const pEndStr = prevEnd.toISOString().split("T")[0];
-        previousExpenses = this.expenses.filter(i => (i.date >= pStartStr && i.date <= pEndStr));
+        const rawPrev = this.expenses.filter(i => (i.date >= pStartStr && i.date <= pEndStr));
+        previousExpenses = applyFilters(rawPrev);
       }
     } else {
       // Período "month" (Mês de referência)
       const targetYM = this.dashboardMonth || `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
-      currentExpenses = this.expenses.filter(i => (i.date || "").startsWith(targetYM));
+      const rawCurrent = this.expenses.filter(i => (i.date || "").startsWith(targetYM));
+      currentExpenses = applyFilters(rawCurrent);
 
       // Mês anterior para comparação
       const [y, m] = targetYM.split("-").map(Number);
       const prevDate = new Date(y, (m || 1) - 2, 1);
       const prevMonthStr = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, "0")}`;
-      previousExpenses = this.expenses.filter(i => (i.date || "").startsWith(prevMonthStr));
+      const rawPrev = this.expenses.filter(i => (i.date || "").startsWith(prevMonthStr));
+      previousExpenses = applyFilters(rawPrev);
     }
 
     return {

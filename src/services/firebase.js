@@ -368,7 +368,8 @@ export async function forceSync(userId) {
         { name: "incomes", items: localIncomes },
         { name: "categories", items: localCategories },
         { name: "card_invoices", items: localInvoices },
-        { name: "bank_transactions", items: localTx }
+        { name: "bank_transactions", items: localTx },
+        { name: "persons", items: (getLocalPersons(userId).persons || []) }
       ];
 
       for (const col of collectionsToSync) {
@@ -3099,3 +3100,291 @@ function translateAuthError(code, message) {
       return message || "Ocorreu um erro na autenticação.";
   }
 }
+
+/**
+ * =========================================================================
+ * MÓDULO DE PESSOAS / RÓTULOS (PERSONS) - GERENCIAMENTO DINÂMICO
+ * =========================================================================
+ */
+
+function getLocalPersonsKey(userId) {
+  return `financial_persons_${userId || "default"}`;
+}
+
+export const DEFAULT_PERSON = {
+  id: "me",
+  name: "Eu",
+  isDefault: true,
+  active: true,
+  createdAt: "2020-01-01T00:00:00.000Z"
+};
+
+export function getLocalPersons(userId) {
+  try {
+    const raw = localStorage.getItem(getLocalPersonsKey(userId));
+    let parsed = [];
+    if (raw) {
+      parsed = JSON.parse(raw);
+    }
+    if (!Array.isArray(parsed)) parsed = [];
+
+    // Garante que a pessoa padrão "Eu" sempre exista no topo
+    const hasMe = parsed.some(p => p && p.id === "me");
+    if (!hasMe) {
+      parsed = [DEFAULT_PERSON, ...parsed];
+    } else {
+      // Garante que "me" tenha isDefault e active
+      parsed = parsed.map(p => p.id === "me" ? { ...DEFAULT_PERSON, ...p, isDefault: true, active: true } : p);
+    }
+
+    return { success: true, persons: parsed };
+  } catch (e) {
+    return { success: true, persons: [DEFAULT_PERSON] };
+  }
+}
+
+export function saveLocalPersonsSafe(userId, personsList) {
+  try {
+    const key = getLocalPersonsKey(userId);
+    let list = Array.isArray(personsList) ? personsList : [];
+    
+    // Deduplica por id único
+    const seen = new Set();
+    const cleanList = [];
+    
+    // Sempre garante "Eu"
+    const hasMe = list.some(p => p && p.id === "me");
+    if (!hasMe) {
+      cleanList.push(DEFAULT_PERSON);
+      seen.add("me");
+    }
+
+    list.forEach(p => {
+      if (!p || !p.id) return;
+      if (seen.has(p.id)) return;
+      seen.add(p.id);
+      if (p.id === "me") {
+        cleanList.push({ ...DEFAULT_PERSON, ...p, isDefault: true, active: true });
+      } else {
+        cleanList.push({
+          id: p.id,
+          name: (p.name || "").trim(),
+          active: p.active !== false,
+          color: p.color || "#6366F1",
+          createdAt: p.createdAt || new Date().toISOString(),
+          updatedAt: p.updatedAt || new Date().toISOString()
+        });
+      }
+    });
+
+    localStorage.setItem(key, JSON.stringify(cleanList));
+    window.dispatchEvent(new StorageEvent("storage", { key }));
+    return { success: true, count: cleanList.length, persons: cleanList };
+  } catch (e) {
+    console.error("Erro ao salvar pessoas localmente:", e);
+    return { success: false, error: e.message };
+  }
+}
+
+export function subscribePersons(userId, callback) {
+  if (!isFirebaseConfigured() || !db || isDemoUserId(userId) || isDemoActive()) {
+    const data = getLocalPersons(userId);
+    callback(data.persons || [DEFAULT_PERSON]);
+    const handler = (e) => {
+      if (e.key === getLocalPersonsKey(userId)) {
+        const updated = getLocalPersons(userId);
+        callback(updated.persons || [DEFAULT_PERSON]);
+      }
+    };
+    window.addEventListener("storage", handler);
+    return () => window.removeEventListener("storage", handler);
+  }
+
+  try {
+    const personsRef = collection(db, "users", userId, "persons");
+    const q = query(personsRef, orderBy("name", "asc"));
+    const unsub = onSnapshot(q, (snapshot) => {
+      const persons = [];
+      snapshot.forEach((docSnap) => {
+        persons.push({ id: docSnap.id, ...docSnap.data() });
+      });
+      const saved = saveLocalPersonsSafe(userId, persons);
+      callback(saved.persons || [DEFAULT_PERSON]);
+      notifySyncStatus({ lastSyncTime: Date.now() });
+    }, (error) => {
+      console.warn("Snapshot de pessoas falhou, usando cache local:", error);
+      const data = getLocalPersons(userId);
+      callback(data.persons || [DEFAULT_PERSON]);
+      notifySyncStatus({ status: "error", lastError: error.message });
+    });
+
+    activeCollectionUnsubscribes.set("persons", unsub);
+    return unsub;
+  } catch (error) {
+    console.error("Erro ao criar listener de pessoas:", error);
+    const data = getLocalPersons(userId);
+    callback(data.persons || [DEFAULT_PERSON]);
+    return () => {};
+  }
+}
+
+export async function addPerson(userId, personData) {
+  const name = (personData.name || "").trim();
+  if (!name) return { success: false, error: "Nome da pessoa é obrigatório." };
+
+  const uniqueId = "person_" + Date.now() + "_" + Math.random().toString(36).substr(2, 6);
+  const cleanPerson = {
+    id: uniqueId,
+    name: name,
+    active: true,
+    color: personData.color || "#3B82F6",
+    notes: (personData.notes || "").trim(),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+
+  // Salva no cache local
+  let current = getLocalPersons(userId).persons || [DEFAULT_PERSON];
+  const updatedLocal = [...current, cleanPerson];
+  saveLocalPersonsSafe(userId, updatedLocal);
+
+  // Enfileira sincronização
+  enqueueOperation(userId, {
+    collectionName: "persons",
+    docId: uniqueId,
+    op: "set",
+    data: cleanPerson
+  });
+
+  return { success: true, id: uniqueId, person: cleanPerson };
+}
+
+export async function updatePerson(userId, personId, personData) {
+  if (!personId) return { success: false, error: "ID da pessoa inválido." };
+  if (personId === "me" && personData.active === false) {
+    return { success: false, error: "A categoria 'Eu' não pode ser inativada." };
+  }
+
+  const cleanPerson = {
+    updatedAt: new Date().toISOString()
+  };
+
+  if (personData.name !== undefined) cleanPerson.name = String(personData.name).trim();
+  if (personData.active !== undefined) cleanPerson.active = Boolean(personData.active);
+  if (personData.color !== undefined) cleanPerson.color = personData.color;
+  if (personData.notes !== undefined) cleanPerson.notes = String(personData.notes).trim();
+
+  // Atualiza localmente
+  let list = getLocalPersons(userId).persons || [DEFAULT_PERSON];
+  const index = list.findIndex(p => p.id === personId);
+  if (index !== -1) {
+    list[index] = { ...list[index], ...cleanPerson, id: personId };
+    saveLocalPersonsSafe(userId, list);
+  }
+
+  // Enfileira sincronização
+  enqueueOperation(userId, {
+    collectionName: "persons",
+    docId: personId,
+    op: "update",
+    data: cleanPerson
+  });
+
+  return { success: true, person: list[index] || cleanPerson };
+}
+
+export async function deletePerson(userId, personId) {
+  if (!personId || personId === "me") {
+    return { success: false, error: "A categoria 'Eu' não pode ser excluída." };
+  }
+
+  // Verifica se há despesas ou movimentações vinculadas para inativação lógica
+  const localExpenses = (getLocalExpenses(userId).expenses || []);
+  const hasHistory = localExpenses.some(e => e.personId === personId);
+
+  if (hasHistory) {
+    // Inativação lógica segura para preservar todo o histórico financeiro
+    return updatePerson(userId, personId, { active: false });
+  }
+
+  // Se não tem histórico, remove do cache e enfileira exclusão
+  let list = getLocalPersons(userId).persons || [DEFAULT_PERSON];
+  list = list.filter(p => p.id !== personId);
+  saveLocalPersonsSafe(userId, list);
+
+  enqueueOperation(userId, {
+    collectionName: "persons",
+    docId: personId,
+    op: "delete"
+  });
+
+  return { success: true, deleted: true };
+}
+
+/**
+ * Vincula um PIX / Pagamento Recebido a uma Despesa de Terceiro
+ */
+export async function linkPixTransferToExpense(userId, { expenseId, bankTransactionId, amountReceived }) {
+  if (!userId || !expenseId) return { success: false, error: "Parâmetros inválidos." };
+
+  const parsedAmount = parseFloat(amountReceived) || 0;
+  if (parsedAmount <= 0) return { success: false, error: "Valor de pagamento deve ser maior que zero." };
+
+  // 1. Busca a despesa
+  const expensesList = (getLocalExpenses(userId).expenses || []);
+  const expense = expensesList.find(e => e.id === expenseId);
+  if (!expense) return { success: false, error: "Despesa não encontrada." };
+
+  const totalExpense = parseFloat(expense.amount) || 0;
+  const currentReimbursed = parseFloat(expense.reimbursedAmount) || 0;
+  const newReimbursed = Math.min(totalExpense, currentReimbursed + parsedAmount);
+  const remaining = Math.max(0, totalExpense - newReimbursed);
+
+  let newStatus = "pending";
+  if (remaining <= 0.001) {
+    newStatus = "settled"; // Quitado
+  } else if (newReimbursed > 0) {
+    newStatus = "partial"; // Parcial
+  }
+
+  const linkedIds = Array.isArray(expense.linkedTransferIds) ? [...expense.linkedTransferIds] : [];
+  if (bankTransactionId && !linkedIds.includes(bankTransactionId)) {
+    linkedIds.push(bankTransactionId);
+  }
+
+  const updatedExpenseData = {
+    reimbursedAmount: newReimbursed,
+    reimbursementStatus: newStatus,
+    linkedTransferIds: linkedIds,
+    updatedAt: new Date().toISOString()
+  };
+
+  // Se a despesa foi 100% quitada pelo terceiro, podemos marcar status da despesa como 'Pago' se desejado ou manter o controle do cartão
+  await updateExpense(userId, expenseId, updatedExpenseData);
+
+  // 2. Se houver transação bancária vinculada, atualiza também a transação
+  if (bankTransactionId) {
+    const txList = (getLocalBankTransactions(userId).transactions || []);
+    const tx = txList.find(t => t.id === bankTransactionId);
+    if (tx) {
+      const expLinks = Array.isArray(tx.linkedExpenseIds) ? [...tx.linkedExpenseIds] : [];
+      if (!expLinks.includes(expenseId)) {
+        expLinks.push(expenseId);
+      }
+      await updateBankTransaction(userId, bankTransactionId, {
+        linkedExpenseIds: expLinks,
+        personId: expense.personId || "me",
+        notes: (tx.notes ? tx.notes + " | " : "") + `Vinculado à despesa ${expense.description || ""}`
+      });
+    }
+  }
+
+  return {
+    success: true,
+    totalExpense,
+    reimbursedAmount: newReimbursed,
+    remainingAmount: remaining,
+    reimbursementStatus: newStatus
+  };
+}
+

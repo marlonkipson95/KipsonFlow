@@ -11,7 +11,8 @@ import {
   subscribeCategories,
   subscribeCardInvoices,
   subscribeBanks,
-  subscribeBankTransactions
+  subscribeBankTransactions,
+  subscribePersons
 } from "./services/firebase.js";
 import { renderNavbar } from "./ui/navbar.js";
 import { renderAuthView } from "./ui/authView.js";
@@ -26,6 +27,8 @@ import { initExpenseModal } from "./ui/expenseModal.js";
 import { initConfigModal } from "./ui/configModal.js";
 import { initCategoriesModal } from "./ui/categoriesModal.js";
 import { initSyncModal } from "./ui/syncModal.js";
+import { initPersonsModal } from "./ui/personsModal.js";
+import { initLinkPixModal } from "./ui/linkPixModal.js";
 import { isDemoActive, initializeDemoData, DEMO_USER } from "./services/demoMode.js";
 import "./index.css";
 
@@ -36,6 +39,7 @@ let categoriesUnsubscribe = null;
 let cardInvoicesUnsubscribe = null;
 let banksUnsubscribe = null;
 let bankTransactionsUnsubscribe = null;
+let personsUnsubscribe = null;
 
 // Inicialização da Aplicação
 function initApp() {
@@ -51,6 +55,8 @@ function initApp() {
   initConfigModal();
   initCategoriesModal();
   initSyncModal();
+  initPersonsModal();
+  initLinkPixModal();
 
   // Função para renderizar a view correta
   const renderCurrentView = () => {
@@ -108,6 +114,10 @@ function initApp() {
       bankTransactionsUnsubscribe();
       bankTransactionsUnsubscribe = null;
     }
+    if (personsUnsubscribe) {
+      personsUnsubscribe();
+      personsUnsubscribe = null;
+    }
 
     if (user && user.uid) {
       // Inicia escuta das despesas em tempo real
@@ -118,6 +128,11 @@ function initApp() {
       // Inicia escuta dos cartões em tempo real
       cardsUnsubscribe = subscribeCards(user.uid, (cards) => {
         state.setCards(cards);
+      });
+
+      // Inicia escuta das pessoas em tempo real
+      personsUnsubscribe = subscribePersons(user.uid, (persons) => {
+        state.setPersons(persons);
       });
 
       // Inicia escuta das fontes de ganho em tempo real
@@ -211,6 +226,24 @@ function initApp() {
   state.subscribe("categories_changed", () => {
     if (state.currentUser && (state.currentView === "expenses" || state.currentView === "folders") && !state.isExpenseModalOpen) {
       renderCurrentView();
+    }
+  });
+
+  state.subscribe("persons_changed", () => {
+    if (state.currentUser && state.currentView === "dashboard" && !state.isExpenseModalOpen) {
+      renderDashboardView(mainContainer);
+    }
+  });
+
+  state.subscribe("dashboard_card_changed", () => {
+    if (state.currentUser && state.currentView === "dashboard" && !state.isExpenseModalOpen) {
+      renderDashboardView(mainContainer);
+    }
+  });
+
+  state.subscribe("dashboard_person_filter_changed", () => {
+    if (state.currentUser && state.currentView === "dashboard" && !state.isExpenseModalOpen) {
+      renderDashboardView(mainContainer);
     }
   });
 

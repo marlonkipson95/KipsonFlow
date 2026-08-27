@@ -9,7 +9,8 @@ import {
   addExpense, 
   updateExpense, 
   updateInstallmentSeries,
-  addCategory
+  addCategory,
+  addPerson
 } from "../services/firebase.js";
 import { 
   CATEGORIES, 
@@ -84,6 +85,8 @@ function renderExpenseModal(expense) {
 
   const defaultNotes = expense ? (expense.notes || "") : "";
   const defaultCardId = expense ? (expense.cardId || "") : "";
+  const defaultPersonId = expense ? (expense.personId || "me") : "me";
+  const defaultReimbursedAmount = expense ? (parseFloat(expense.reimbursedAmount) || 0) : 0;
 
   modalContainer.innerHTML = `
     <div id="modal-backdrop" class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-fade-in overflow-y-auto">
@@ -196,8 +199,8 @@ function renderExpenseModal(expense) {
 
           </div>
 
-          <!-- Grid: Categoria, Status, Forma de Pagamento -->
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <!-- Grid: Categoria, Status, Forma de Pagamento, Responsável -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             
             <!-- Categoria -->
             <div>
@@ -240,6 +243,57 @@ function renderExpenseModal(expense) {
               </select>
             </div>
 
+            <!-- Responsável (Pessoa / Terceiro) -->
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Responsável <span class="text-rose-500">*</span>
+                </label>
+                <button type="button" id="btn-quick-new-person" class="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline font-semibold cursor-pointer" title="Cadastrar nova pessoa/rótulo">
+                  + Nova
+                </button>
+              </div>
+              <select id="exp-person-id" required class="w-full px-3 py-2.5 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/40 dark:bg-indigo-950/20 text-slate-900 dark:text-white text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all cursor-pointer">
+                ${state.getPersons(true).map(p => `
+                  <option value="${p.id}" ${p.id === defaultPersonId ? 'selected' : ''}>
+                    ${p.id === 'me' ? 'Eu (Gasto Pessoal)' : p.name}
+                  </option>
+                `).join('')}
+              </select>
+            </div>
+
+          </div>
+
+          <!-- BOX DE GASTO DE TERCEIRO (Exibido dinamicamente se Responsável !== 'Eu') -->
+          <div id="container-third-party" class="${defaultPersonId !== 'me' ? '' : 'hidden'} p-3.5 rounded-xl border border-indigo-200/90 dark:border-indigo-900/60 bg-indigo-50/50 dark:bg-indigo-950/20 space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="block text-xs font-bold text-indigo-900 dark:text-indigo-300 flex items-center gap-1.5">
+                <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path>
+                </svg>
+                <span>Controle de Reembolso / Valor a Receber</span>
+              </label>
+              <span class="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium">Gasto de Terceiro</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Valor Já Reembolsado / Pago pelo Terceiro (R$)
+                </label>
+                <input 
+                  type="number" 
+                  step="0.01" 
+                  min="0" 
+                  id="exp-reimbursed-amount" 
+                  value="${defaultReimbursedAmount > 0 ? defaultReimbursedAmount : ''}" 
+                  placeholder="0,00 (Deixe em branco se ainda não recebeu)" 
+                  class="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+              <div class="flex items-center text-xs text-slate-500 dark:text-slate-400 pt-3">
+                <span>Você poderá dar baixa e vincular pagamentos PIX diretamente pelo Dashboard Executivo.</span>
+              </div>
+            </div>
           </div>
 
           <!-- SELEÇÃO DE CARTÃO VINCULADO (Disponível para qualquer tipo de lançamento) -->
@@ -487,9 +541,54 @@ function renderExpenseModal(expense) {
   
   const selectPaymentMethod = modalContainer.querySelector("#exp-payment-method");
   const selectCardId = modalContainer.querySelector("#exp-card-id");
+  const selectPersonId = modalContainer.querySelector("#exp-person-id");
+  const containerThirdParty = modalContainer.querySelector("#container-third-party");
+  const inputReimbursedAmount = modalContainer.querySelector("#exp-reimbursed-amount");
   const cardDueAlert = modalContainer.querySelector("#card-due-alert");
   const inputDueDay = modalContainer.querySelector("#exp-due-day");
   const inputStartDate = modalContainer.querySelector("#exp-start-date");
+
+  // Reatividade de Gasto de Terceiro vs Pessoal
+  if (selectPersonId) {
+    selectPersonId.addEventListener("change", () => {
+      const isThirdParty = selectPersonId.value && selectPersonId.value !== "me";
+      if (containerThirdParty) {
+        if (isThirdParty) {
+          containerThirdParty.classList.remove("hidden");
+        } else {
+          containerThirdParty.classList.add("hidden");
+        }
+      }
+    });
+  }
+
+  // Criação rápida de pessoa / responsável
+  const btnQuickNewPerson = modalContainer.querySelector("#btn-quick-new-person");
+  if (btnQuickNewPerson) {
+    btnQuickNewPerson.addEventListener("click", async () => {
+      const name = prompt("Nome da nova pessoa / responsável (ex: João, Maria, Empresa, Amigo):");
+      if (!name || !name.trim()) return;
+      const cleanName = name.trim();
+      const userId = state.currentUser?.uid || "demo_user";
+      const res = await addPerson(userId, { name: cleanName });
+      if (res.success) {
+        showToast(`Pessoa "${cleanName}" adicionada com sucesso!`, "success");
+        const updated = [...(state.persons || []), res.person];
+        state.setPersons(updated);
+        if (selectPersonId) {
+          selectPersonId.innerHTML = state.getPersons(true).map(p => `
+            <option value="${p.id}" ${p.id === res.person.id ? 'selected' : ''}>
+              ${p.id === 'me' ? 'Eu (Gasto Pessoal)' : p.name}
+            </option>
+          `).join('');
+          selectPersonId.value = res.person.id;
+          selectPersonId.dispatchEvent(new Event("change"));
+        }
+      } else {
+        showToast("Erro ao adicionar pessoa: " + (res.error || "Tente novamente"), "error");
+      }
+    });
+  }
 
   // Trava para evitar submissões duplicadas
   let isSubmitting = false;
@@ -823,6 +922,10 @@ function renderExpenseModal(expense) {
       const firstInstallmentDate = modalContainer.querySelector("#exp-first-installment-date")?.value || date;
       const scopeParcela = modalContainer.querySelector("input[name='scopeParcela']:checked")?.value || "only_this";
 
+      // Responsável / Pessoa e Reembolso
+      const personId = selectPersonId?.value || "me";
+      const reimbursedAmountVal = parseFloat(inputReimbursedAmount?.value) || 0;
+
       // 1. Validações de Entrada
       if (!desc || isNaN(amountVal) || amountVal <= 0 || !date) {
         showToast("Por favor, preencha todos os campos obrigatórios corretamente.", "warning");
@@ -881,7 +984,9 @@ function renderExpenseModal(expense) {
               amount: amountVal,
               cardId: cardId,
               cardName: cardName,
-              cardBank: cardBank
+              cardBank: cardBank,
+              personId: personId,
+              reimbursedAmount: reimbursedAmountVal
             });
             console.log(`[SAVE FLOW][4] Firestore respondeu (+${(performance.now() - tStart).toFixed(1)}ms)`);
 
@@ -904,7 +1009,9 @@ function renderExpenseModal(expense) {
                     valorParcela: amountVal,
                     cardId: cardId,
                     cardName: cardName,
-                    cardBank: cardBank
+                    cardBank: cardBank,
+                    personId: personId,
+                    reimbursedAmount: reimbursedAmountVal
                   };
                 }
                 return item;
@@ -928,6 +1035,8 @@ function renderExpenseModal(expense) {
             cardId: cardId,
             cardName: cardName,
             cardBank: cardBank,
+            personId: personId,
+            reimbursedAmount: reimbursedAmountVal,
             tipoLancamento: selectedTipo,
             isFixed: selectedTipo === "recorrente",
             periodicity: selectedTipo === "recorrente" ? periodicity : "",
@@ -976,6 +1085,8 @@ function renderExpenseModal(expense) {
             cardId: cardId,
             cardName: cardName,
             cardBank: cardBank,
+            personId: personId,
+            reimbursedAmount: reimbursedAmountVal,
             tipoLancamento: selectedTipo,
             isFixed: selectedTipo === "recorrente",
             periodicity: selectedTipo === "recorrente" ? periodicity : "",
