@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![KipsonFlow Banner](https://img.shields.io/badge/KipsonFlow-v2.0-blue?style=for-the-badge&logo=cashapp&logoColor=white)
+![KipsonFlow Banner](https://img.shields.io/badge/KipsonFlow-v2.1-blue?style=for-the-badge&logo=cashapp&logoColor=white)
 ![Build Status](https://img.shields.io/badge/Build-Passing-emerald?style=for-the-badge)
 ![JavaScript](https://img.shields.io/badge/JavaScript-Vanilla%20ES6+-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
 ![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-v4.0-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)
@@ -11,7 +11,7 @@
 
 <p align="center">
   <strong>Plataforma Web Completa para Gestão Financeira Pessoal e Empresarial</strong><br>
-  Controle de receitas, despesas parceladas e fixas, faturas de cartão de crédito, contas bancárias, carteira física, orçamentos por projetos e emissão de relatórios executivos em PDF e CSV.
+  Controle de receitas, despesas parceladas e fixas, análise com Inteligência Artificial, faturas de cartão de crédito, contas bancárias, carteira física, orçamentos por projetos e emissão de relatórios executivos em PDF e CSV.
 </p>
 
 [**Explorar Demonstração**](#-modo-demonstração) • [**Funcionalidades**](#-funcionalidades-principais) • [**Arquitetura**](#-arquitetura-do-projeto) • [**Instalação & Configuração**](#-instalação-e-configuração) • [**Documentação Técnica**](DOCUMENTACAO.md) • [**Manual do Usuário**](TUTORIAL.md)
@@ -26,6 +26,7 @@ O **KipsonFlow** é uma solução robusta e moderna de gestão financeira desenv
 
 ### 🌟 Destaques do Sistema
 - ⚡ **Desempenho Extremo**: Desenvolvido com Vanilla JavaScript modular e Tailwind CSS v4, garantindo carregamento instantâneo sem sobrecarga de frameworks pesados.
+- 🧠 **Análise Financeira com IA (Google Gemini)**: Consultoria orçamentária sob demanda com diagnóstico do mês, pontos de atenção e metas práticas, com controle de rate limit atômico (máx. 2 análises/dia).
 - 🔄 **Sincronização Resiliente**: Fila de operações assíncrona que processa transações mesmo em conexões instáveis ou offline.
 - 💳 **Ciclo Completo de Cartões**: Cálculo inteligente do "Melhor Dia de Compra", agrupamento de faturas (Aberta, Fechada, Paga) e liquidação com débito bancário sem duplicação de despesas.
 - 💼 **Gestor Salarial CLT & PJ**: Simulador e assistente de cálculo com tributos (INSS/IRRF), pró-labore, distribuição de lucros e divisão automática do salário entre múltiplas contas.
@@ -44,15 +45,16 @@ O **KipsonFlow** é uma solução robusta e moderna de gestão financeira desenv
 │  Analytics   │ Parceladas   │ CLT / PJ     │ Faturas      │ Contas & PIX   │
 │  KPIs & Fluxo│ Fixas / Única│ Divisão      │ Melhor Dia   │ Carteira Fís.  │
 ├──────────────┼──────────────┼──────────────┼──────────────┼────────────────┤
-│    PASTAS    │  CATEGORIAS  │  RELATÓRIOS  │  SINCRONIZA  │   SEGURANÇA    │
-│  Orçamentos  │ Tetos & Cores│ PDF & CSV    │ Offline-First│ Auth & Backup  │
-│  Projetos    │ Personaliz.  │ Exportação   │ Firestore    │ Dark / Light   │
+│    PASTAS    │  CATEGORIAS  │  RELATÓRIOS  │  SINCRONIZA  │   AI INSIGHTS  │
+│  Orçamentos  │ Tetos & Cores│ PDF & CSV    │ Offline-First│ Google Gemini  │
+│  Projetos    │ Personaliz.  │ Exportação   │ Firestore    │ 2 Análises/Dia │
 └──────────────┴──────────────┴──────────────┴──────────────┴────────────────┘
 ```
 
-### 1. 📊 Dashboard Analítico & KPIs
+### 1. 📊 Dashboard Analítico & Análise com Inteligência Artificial
 - **Liquidez Geral**: Visualização unificada de saldo bancário somado ao dinheiro em espécie.
 - **Métricas do Mês**: Receitas líquidas, despesas totais, despesas quitadas, contas a pagar e balanço operacional.
+- **✨ Análise Financeira por IA**: Parecer consultivo inteligente com recomendações de economia, redução de juros e saúde orçamentária.
 - **Gráficos Interativos (Chart.js)**: Distribuição percentual por categorias e curva de evolução diária de despesas.
 - **Top 5 Maiores Gastos**: Destaque para despesas de maior impacto financeiro.
 - **Próximos Vencimentos**: Badges com contagem regressiva para compromissos iminentes.
@@ -132,7 +134,7 @@ kipsonflow/
 │   │   ├── configModal.js        # Configurações de backup, JSON e Firebase
 │   │   ├── confirmModal.js       # Diálogos de confirmação customizados
 │   │   ├── dashboardAnalysisView.js # Métricas analíticas e insights
-│   │   ├── dashboardView.js      # Dashboard central e gráficos Chart.js
+│   │   ├── dashboardView.js      # Dashboard central, IA Insights e gráficos Chart.js
 │   │   ├── expenseModal.js       # Modal de cadastro de despesas
 │   │   ├── expensesView.js       # Painel de despesas, abas e filtros
 │   │   ├── foldersView.js        # Pastas de projetos e orçamentos
@@ -173,24 +175,10 @@ cd kipsonflow
 npm install
 ```
 
-### 2. Configurar o Firebase (Opcional para Modo Local/Demo)
-Para habilitar a sincronização em nuvem e login multi-dispositivo:
-1. Crie um projeto no [Console do Firebase](https://console.firebase.google.com/).
-2. Ative o **Authentication** (Provedores: *E-mail/Senha* e *Google*).
-3. Crie um banco de dados **Cloud Firestore**.
-4. Copie suas credenciais Web e configure no arquivo `src/firebaseconfig.js` ou insira diretamente pelo botão de **Configurações** na interface.
-
-```javascript
-// src/firebaseconfig.js
-export const firebaseConfig = {
-  apiKey: "AIzaSy...",
-  authDomain: "seu-projeto.firebaseapp.com",
-  projectId: "seu-projeto",
-  storageBucket: "seu-projeto.appspot.com",
-  messagingSenderId: "123456789012",
-  appId: "1:123456789012:web:abcdef"
-};
-```
+### 2. Configurar o Firebase e Gemini
+Para habilitar a sincronização em nuvem e a Análise por IA:
+1. Configure as variáveis no `.env` (ex.: `GEMINI_API_KEY`).
+2. Copie suas credenciais Web do Firebase para `src/firebaseconfig.js` ou insira pelas Configurações.
 
 ### 3. Executar o Servidor de Desenvolvimento
 ```bash
@@ -216,6 +204,10 @@ service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{userId}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+    match /users/{userId}/ai_usage/{docId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if false;
     }
   }
 }

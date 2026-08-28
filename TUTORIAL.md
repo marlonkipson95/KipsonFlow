@@ -3,7 +3,7 @@
 <div align="center">
 
 ![KipsonFlow](https://img.shields.io/badge/KipsonFlow-Manual%20do%20Usuário-blue?style=for-the-badge)
-![Versão](https://img.shields.io/badge/Versão-2.0-emerald?style=for-the-badge)
+![Versão](https://img.shields.io/badge/Versão-2.1.0-emerald?style=for-the-badge)
 
 <p align="center">
   <strong>Guia Completo Passo a Passo para Domínio da sua Gestão Financeira Pessoal e Empresarial</strong>
@@ -18,7 +18,9 @@
 1. [Introdução ao KipsonFlow](#1-introdução-ao-kipsonflow)
 2. [Primeiros Passos: Acesso, Cadastro e Modo Demonstração](#2-primeiros-passos-acesso-cadastro-e-modo-demonstração)
 3. [Interface e Barra de Navegação](#3-interface-e-barra-de-navegação)
-4. [Dashboard: Centro de Controle Financeiro](#4-dashboard-centro-de-controle-financeiro)
+4. [Dashboard & Análise com Inteligência Artificial](#4-dashboard--análise-com-inteligência-artificial)
+   - [4.1 Métricas e KPIs Financeiros](#41-métricas-e-kpis-financeiros)
+   - [4.2 Consultoria Financeira com IA (Google Gemini)](#42-consultoria-financeira-com-ia-google-gemini)
 5. [Módulo de Despesas: Controle Rigoroso de Saídas](#5-módulo-de-despesas-controle-rigoroso-de-saídas)
    - [5.1 Despesas À Vista / Pontuais](#51-despesas-à-vista--pontuais)
    - [5.2 Despesas Parceladas (Motor 1/N)](#52-despesas-parceladas-motor-1n)
@@ -48,7 +50,7 @@
 
 ## 1. Introdução ao KipsonFlow
 
-O **KipsonFlow** é uma plataforma desenvolvida para proporcionar **clareza financeira absoluta**. Diferente de planilhas complexas ou aplicativos engessados, o KipsonFlow integra **contas bancárias, carteira física, cartões de crédito, parcelamentos futuros, salários detalhados e relatórios executivos** em um ambiente unificado, moderno e ultrarrápido.
+O **KipsonFlow** é uma plataforma desenvolvida para proporcionar **clareza financeira absoluta**. Diferente de planilhas complexas ou aplicativos engessados, o KipsonFlow integra **contas bancárias, carteira física, cartões de crédito, parcelamentos futuros, salários detalhados, consultoria inteligente com IA e relatórios executivos** em um ambiente unificado, moderno e ultrarrápido.
 
 ---
 
@@ -88,7 +90,7 @@ A barra de navegação superior (**Navbar**) acompanha você em todas as telas:
 
 ---
 
-## 4. Dashboard: Centro de Controle Financeiro
+## 4. Dashboard & Análise com Inteligência Artificial
 
 O **Dashboard** consolida o panorama completo do mês selecionado:
 
@@ -103,11 +105,20 @@ O **Dashboard** consolida o panorama completo do mês selecionado:
 └───────────────────┴───────────────────┴───────────────────┴──────────────┘
 ```
 
-### Seções Analíticas:
+### 4.1 Métricas e KPIs Financeiros
 - **Gráfico de Rosca (Categorias)**: Onde seu dinheiro está concentrado (Alimentação, Moradia, Transporte, etc.).
 - **Evolução Temporal Diária**: Linha cronológica mostrando os dias de maior desembolso financeiro.
 - **Top 5 Maiores Gastos**: Lista das 5 despesas mais pesadas do mês para tomada de decisão imediata.
 - **Próximos Vencimentos**: Lista com contagem regressiva (ex: *"Vence hoje"*, *"Em 2 dias"*) para você nunca mais pagar juros por atraso.
+
+### 4.2 Consultoria Financeira com IA (Google Gemini)
+No topo do Dashboard, você encontra o card de **Análise Financeira Inteligente**:
+- Clique em **"✨ Analisar minhas finanças"** para obter um diagnóstico aprofundado do mês selecionado.
+- A IA avalia a relação entre receitas e despesas, o peso de cartões de crédito e as categorias de maior gasto, entregando:
+  - 📊 **Diagnóstico Geral da Saúde Financeira**
+  - ⚠️ **Pontos de Atenção & Alertas de Risco**
+  - 🎯 **Metas Práticas e Ações de Otimização**
+- **Cota Diária**: Para garantir estabilidade e alta disponibilidade, cada usuário tem direito a **2 análises por dia**, renovadas à meia-noite (horário de Brasília).
 
 ---
 

@@ -29,6 +29,10 @@ import {
 
 let modalContainer = null;
 
+export function openExpenseModal(expense = null) {
+  renderExpenseModal(expense);
+}
+
 export function closeExpenseModal() {
   state.setExpenseModalOpen(false);
   const container = document.getElementById("modal-expense-container");

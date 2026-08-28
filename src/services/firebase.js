@@ -3388,3 +3388,12 @@ export async function linkPixTransferToExpense(userId, { expenseId, bankTransact
   };
 }
 
+export function getFirebaseAuth() {
+  return auth;
+}
+
+export function getFirebaseDb() {
+  return db;
+}
+
+

@@ -5,6 +5,7 @@
  */
 
 import { state } from "../state.js";
+import { aiFinanceModal } from "./aiFinanceModal.js";
 import { Chart, registerables } from "chart.js";
 import { formatCurrency, formatDate, getCategoryInfo, showToast, escapeHtml } from "../utils.js";
 
@@ -143,6 +144,26 @@ export function renderFinancialAnalysisTab(contentContainer) {
   contentContainer.innerHTML = `
     <div class="flex flex-col gap-6 w-full">
       
+      <!-- Banner de Destaque da IA Financeira -->
+      <div class="bg-gradient-to-r from-indigo-900/90 via-indigo-800 to-purple-900 rounded-2xl p-5 text-white shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border border-indigo-700/50">
+        <div class="flex items-center gap-3.5">
+          <div class="w-12 h-12 rounded-xl bg-white/10 backdrop-blur-md flex items-center justify-center text-2xl shrink-0 border border-white/20">
+            ✨
+          </div>
+          <div>
+            <h4 class="text-base font-extrabold flex items-center gap-2 text-white">
+              Análise Preditiva e Diagnóstico com IA
+            </h4>
+            <p class="text-xs text-indigo-200 mt-0.5 max-w-xl">
+              Gere um parecer executivo sobre seus gastos, receitas, comprometimento de renda e alertas de liquidez futuros em segundos.
+            </p>
+          </div>
+        </div>
+        <button id="btn-analysis-run-ai" class="px-5 py-2.5 rounded-xl bg-white text-indigo-900 hover:bg-indigo-50 font-bold text-xs shadow-md transition-all active:scale-95 whitespace-nowrap cursor-pointer">
+          ✨ Gerar Análise com IA
+        </button>
+      </div>
+
       <!-- Barra de Filtros da Análise Financeira -->
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
@@ -526,6 +547,14 @@ function attachAnalysisEvents(container, projectionList, sortedCategories) {
       }
     });
   });
+
+  // Botão de Disparo da Análise com IA
+  const btnRunAi = container.querySelector("#btn-analysis-run-ai");
+  if (btnRunAi) {
+    btnRunAi.addEventListener("click", () => {
+      aiFinanceModal.open();
+    });
+  }
 
   // Quantidade de Meses da Projeção
   const selectProjMonths = container.querySelector("#select-analysis-proj-months");

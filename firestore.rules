@@ -7,24 +7,36 @@ service cloud.firestore {
     match /dados/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
 
-      // Subcoleções do usuário (ex: registros diários de Nome, Data, Peso, IMC)
       match /{allSubcollections=**} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
       }
     }
 
-    // Regras legadas para usuários
+    // Regras para usuários
     match /users/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
 
-      match /{allSubcollections=**} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+      // Subcoleção ai_usage: LEITURA permitida pelo próprio usuário, ESCRITA bloqueada para clientes
+      match /ai_usage/{docId} {
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow write: if false;
+      }
+
+      // Demais subcoleções legítimas do usuário (expenses, cards, banks, incomes, categories, etc.)
+      match /{subCol}/{docId} {
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow write: if request.auth != null && request.auth.uid == userId && subCol != 'ai_usage';
+
+        match /{nestedSubCol}/{nestedDocId} {
+          allow read: if request.auth != null && request.auth.uid == userId;
+          allow write: if request.auth != null && request.auth.uid == userId && subCol != 'ai_usage';
+        }
       }
     }
 
     // Bloqueia qualquer acesso não autorizado
     match /{document=**} {
-      allow read, write: false;
+      allow read, write: if false;
     }
   }
 }

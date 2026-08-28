@@ -7,8 +7,14 @@
 
 import { state } from "../state.js";
 import { formatCurrency, formatDate, showToast, escapeHtml, getTipoLancamento, getCategoryInfo } from "../utils.js";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
+
+async function getPdfModule() {
+  const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+    import("jspdf"),
+    import("jspdf-autotable")
+  ]);
+  return { jsPDF, autoTable };
+}
 
 let reportFilters = {
   period: "current_month", // "current_month" | "last_month" | "last_30_days" | "current_year" | "custom" | "all"
@@ -599,8 +605,10 @@ function attachReportsEvents(container, filtered, totalAmount, totalCount, paidA
 /**
  * GERAÇÃO DE PDF PROFISSIONAL COM JSPDF & AUTOTABLE
  */
-function exportFilteredPDF(items, filters, totalAmount, totalCount, paidAmount, pendingAmount, categories) {
+async function exportFilteredPDF(items, filters, totalAmount, totalCount, paidAmount, pendingAmount, categories) {
   try {
+    showToast("Preparando relatório em PDF...", "info");
+    const { jsPDF, autoTable } = await getPdfModule();
     const doc = new jsPDF({
       orientation: "portrait",
       unit: "mm",
@@ -725,8 +733,10 @@ function exportFilteredPDF(items, filters, totalAmount, totalCount, paidAmount, 
   }
 }
 
-function exportFullFinancialPDF(items, filters, totalAmount, totalCount, categories, cardSummary) {
+async function exportFullFinancialPDF(items, filters, totalAmount, totalCount, categories, cardSummary) {
   try {
+    showToast("Preparando PDF Executivo...", "info");
+    const { jsPDF, autoTable } = await getPdfModule();
     const doc = new jsPDF({
       orientation: "portrait",
       unit: "mm",

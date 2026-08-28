@@ -270,8 +270,8 @@ export function renderNavbar(sidebarContainer) {
         </div>
 
         <!-- Lado Direito: Ações Principais -->
-        <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
-          
+        <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+
           <!-- Botão Nova Despesa -->
           <button id="nav-btn-add-expense" class="bg-blue-600 hover:bg-blue-700 text-white px-2.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold active:scale-[0.98] shadow-xs transition-all flex items-center gap-1.5 min-h-[40px] cursor-pointer">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>

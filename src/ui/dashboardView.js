@@ -13,6 +13,8 @@ import { updateExpense } from "../services/firebase.js";
 import { renderFinancialAnalysisTab } from "./dashboardAnalysisView.js";
 import { openPersonsModal } from "./personsModal.js";
 import { openLinkPixModal } from "./linkPixModal.js";
+import { aiFinanceModal } from "./aiFinanceModal.js";
+import { aiUsageService } from "../services/aiUsageService.js";
 import { Chart, registerables } from "chart.js";
 import { 
   formatCurrency, 
@@ -37,8 +39,8 @@ export function renderDashboardView(container) {
   container.innerHTML = `
     <div class="max-w-7xl mx-auto w-full p-3 sm:p-6 lg:p-8 flex flex-col gap-6">
       
-      <!-- Sub-abas de Navegação do Dashboard -->
-      <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
+      <!-- Sub-abas de Navegação do Dashboard e Ação IA -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3 gap-3">
         <div class="flex items-center gap-2">
           <button id="tab-dash-overview" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer ${currentTab === 'overview' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">
             📊 Visão Geral & Controles
@@ -48,13 +50,20 @@ export function renderDashboardView(container) {
           </button>
         </div>
 
-        <!-- Botão de Acesso Rápido para Gerenciamento de Pessoas -->
-        <button id="btn-dash-manage-persons" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer shadow-xs">
-          <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path>
-          </svg>
-          <span>Gerenciar Pessoas</span>
-        </button>
+        <div class="flex items-center gap-2">
+          <!-- Botão de IA Financeira com Contador -->
+          <button id="btn-dash-ai-analysis" class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white text-xs font-bold shadow-md shadow-indigo-500/20 transition-transform active:scale-95 cursor-pointer">
+            <span>✨ Analisar minhas finanças</span>
+          </button>
+
+          <!-- Botão de Acesso Rápido para Gerenciamento de Pessoas -->
+          <button id="btn-dash-manage-persons" class="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer shadow-xs">
+            <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path>
+            </svg>
+            <span>Gerenciar Pessoas</span>
+          </button>
+        </div>
       </div>
 
       <!-- Container Dinâmico do Conteúdo da Aba -->
@@ -64,10 +73,11 @@ export function renderDashboardView(container) {
 
   const contentArea = container.querySelector("#dashboard-tab-content");
 
-  // Eventos de Troca de Aba
+  // Eventos de Troca de Aba e IA
   const btnTabOverview = container.querySelector("#tab-dash-overview");
   const btnTabAnalysis = container.querySelector("#tab-dash-analysis");
   const btnManagePersons = container.querySelector("#btn-dash-manage-persons");
+  const btnAiAnalysis = container.querySelector("#btn-dash-ai-analysis");
 
   if (btnTabOverview) {
     btnTabOverview.addEventListener("click", () => {
@@ -84,6 +94,12 @@ export function renderDashboardView(container) {
   if (btnManagePersons) {
     btnManagePersons.addEventListener("click", () => {
       openPersonsModal();
+    });
+  }
+
+  if (btnAiAnalysis) {
+    btnAiAnalysis.addEventListener("click", () => {
+      aiFinanceModal.open();
     });
   }
 

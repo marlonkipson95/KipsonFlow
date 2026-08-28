@@ -857,13 +857,13 @@ export function renderIncomesView(container) {
           </div>
 
           <!-- Destinação Bancária / Divisão de Salário -->
-          <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-850/60 space-y-3">
-            <div class="flex items-center justify-between">
+          <div class="p-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-800/95 shadow-xs space-y-3">
+            <div class="flex items-center justify-between flex-wrap gap-2">
               <div>
-                <label class="block font-bold text-slate-800 dark:text-slate-200 text-xs sm:text-sm">Destinação da Conta Bancária</label>
-                <p class="text-[11px] text-slate-400">Escolha onde este salário/ganho será creditado ou divida entre contas</p>
+                <label class="block font-bold text-slate-900 dark:text-white text-xs sm:text-sm">Destinação da Conta Bancária</label>
+                <p class="text-[11px] text-slate-600 dark:text-slate-300">Escolha onde este salário/ganho será creditado ou divida entre contas</p>
               </div>
-              <select id="income-bank-dest-type" class="px-2.5 py-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold cursor-pointer">
+              <select id="income-bank-dest-type" class="px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold cursor-pointer shadow-2xs">
                 <option value="single">Conta Única</option>
                 <option value="split">Dividir em Múltiplas Contas</option>
                 <option value="none">Nenhuma (Apenas informativo)</option>
@@ -872,8 +872,8 @@ export function renderIncomesView(container) {
 
             <!-- Destino Único -->
             <div id="box-dest-single" class="pt-1">
-              <label class="block font-bold text-slate-700 dark:text-slate-300 text-xs mb-1">Conta de Destino Principal</label>
-              <select id="income-destination-bank" class="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs sm:text-sm">
+              <label class="block font-bold text-slate-800 dark:text-slate-200 text-xs mb-1">Conta de Destino Principal</label>
+              <select id="income-destination-bank" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs sm:text-sm font-medium">
                 <!-- Preenchido dinamicamente -->
               </select>
             </div>
@@ -881,15 +881,15 @@ export function renderIncomesView(container) {
             <!-- Divisão de Contas -->
             <div id="box-dest-split" class="hidden pt-1 space-y-2">
               <div class="flex items-center justify-between">
-                <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">Divisão do Salário Líquido</span>
-                <button type="button" id="btn-add-income-split" class="text-xs text-emerald-600 dark:text-emerald-400 font-bold hover:underline cursor-pointer flex items-center gap-1">
+                <span class="text-xs font-bold text-slate-800 dark:text-slate-200">Divisão do Salário Líquido</span>
+                <button type="button" id="btn-add-income-split" class="text-xs text-emerald-700 dark:text-emerald-400 font-bold hover:underline cursor-pointer flex items-center gap-1">
                   + Adicionar Conta
                 </button>
               </div>
               <div id="income-splits-container" class="space-y-2">
                 <!-- Linhas de split inseridas dinamicamente -->
               </div>
-              <div id="income-split-sum-warning" class="text-xs font-semibold p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hidden"></div>
+              <div id="income-split-sum-warning" class="text-xs font-semibold p-2.5 rounded-lg bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 hidden"></div>
             </div>
           </div>
 
