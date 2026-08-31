@@ -615,14 +615,14 @@ async function exportFilteredPDF(items, filters, totalAmount, totalCount, paidAm
       format: "a4"
     });
 
-    // 1. Cabeçalho FINANFLOW
+    // 1. Cabeçalho KIPSONFLOW
     doc.setFillColor(30, 41, 59); // Slate-800
     doc.rect(0, 0, 210, 26, "F");
 
     doc.setFont("helvetica", "bold");
     doc.setFontSize(16);
     doc.setTextColor(255, 255, 255);
-    doc.text("FINANFLOW", 14, 12);
+    doc.text("KIPSONFLOW", 14, 12);
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
@@ -750,7 +750,7 @@ async function exportFullFinancialPDF(items, filters, totalAmount, totalCount, c
     doc.setFont("helvetica", "bold");
     doc.setFontSize(16);
     doc.setTextColor(255, 255, 255);
-    doc.text("FINANFLOW", 14, 13);
+    doc.text("KIPSONFLOW", 14, 13);
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);

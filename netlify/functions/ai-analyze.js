@@ -32,11 +32,12 @@ export async function handler(event) {
   }
 
   const userId = authUser.uid;
+  const userEmail = authUser.email;
   let usageReservation = null;
 
   // 2. Reserva de Cota no Firestore via Transação Atômica
   try {
-    usageReservation = await reserveFirestoreUsage(userId, rawToken);
+    usageReservation = await reserveFirestoreUsage(userId, rawToken, userEmail);
   } catch (rateErr) {
     if (rateErr.statusCode === 429 || rateErr.message === "LIMITE_ATINGIDO") {
       return {

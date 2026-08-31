@@ -21,7 +21,7 @@ export async function handler(event) {
     };
   }
 
-  const usage = await getFirestoreUsage(authUser.uid, rawToken);
+  const usage = await getFirestoreUsage(authUser.uid, rawToken, authUser.email);
 
   return {
     statusCode: 200,

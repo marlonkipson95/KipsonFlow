@@ -725,7 +725,7 @@ function attachExpensesEvents(container) {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.setAttribute("href", url);
-      link.setAttribute("download", `finanflow_despesas_${new Date().toISOString().split("T")[0]}.csv`);
+      link.setAttribute("download", `kipsonflow_despesas_${new Date().toISOString().split("T")[0]}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);

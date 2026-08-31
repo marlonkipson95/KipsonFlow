@@ -40,10 +40,20 @@ function getAdminFirestore() {
   return FIRESTORE_DATABASE_ID ? getFirestore(app, FIRESTORE_DATABASE_ID) : getFirestore(app);
 }
 
-export async function reserveFirestoreUsage(userId, rawToken) {
+export async function reserveFirestoreUsage(userId, rawToken, userEmail) {
   const today = getTodayDateString();
   const db = getAdminFirestore();
   const docRef = db.doc(`users/${userId}/ai_usage/daily`);
+
+  if (userEmail === "marlonkipson95@gmail.com") {
+    return {
+      date: today,
+      used: 0,
+      limit: "Ilimitado",
+      remaining: 999,
+      canUse: true
+    };
+  }
 
   try {
     const result = await db.runTransaction(async (transaction) => {
@@ -126,10 +136,20 @@ export async function rollbackFirestoreUsage(userId, rawToken) {
   }
 }
 
-export async function getFirestoreUsage(userId, rawToken) {
+export async function getFirestoreUsage(userId, rawToken, userEmail) {
   const today = getTodayDateString();
   const db = getAdminFirestore();
   const docRef = db.doc(`users/${userId}/ai_usage/daily`);
+
+  if (userEmail === "marlonkipson95@gmail.com") {
+    return {
+      date: today,
+      used: 0,
+      limit: "Ilimitado",
+      remaining: 999,
+      canUse: true
+    };
+  }
 
   try {
     const snap = await docRef.get();

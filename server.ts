@@ -129,10 +129,20 @@ function getAdminFirestore() {
 // -------------------------------------------------------------
 // 2. Reserva Atômica no Firestore (Transação como Fonte Única de Verdade)
 // -------------------------------------------------------------
-async function reserveFirestoreUsage(userId: string, rawToken?: string): Promise<DailyUsageResult> {
+async function reserveFirestoreUsage(userId: string, rawToken?: string, userEmail?: string): Promise<DailyUsageResult> {
   const today = getTodayDateString();
   const db = getAdminFirestore();
   const docRef = db.doc(`users/${userId}/ai_usage/daily`);
+
+  if (userEmail === "marlonkipson95@gmail.com") {
+    return {
+      date: today,
+      used: 0,
+      limit: 999, // Utilizando 999 para representar ilimitado
+      remaining: 999,
+      canUse: true
+    };
+  }
 
   try {
     const result = await db.runTransaction(async (transaction) => {
@@ -215,10 +225,20 @@ async function rollbackFirestoreUsage(userId: string, rawToken?: string): Promis
   }
 }
 
-async function getFirestoreUsage(userId: string, rawToken?: string): Promise<DailyUsageResult> {
+async function getFirestoreUsage(userId: string, rawToken?: string, userEmail?: string): Promise<DailyUsageResult> {
   const today = getTodayDateString();
   const db = getAdminFirestore();
   const docRef = db.doc(`users/${userId}/ai_usage/daily`);
+
+  if (userEmail === "marlonkipson95@gmail.com") {
+    return {
+      date: today,
+      used: 0,
+      limit: 999,
+      remaining: 999,
+      canUse: true
+    };
+  }
 
   try {
     const snap = await docRef.get();
@@ -462,7 +482,7 @@ async function startServer() {
         return res.status(401).json({ error: "UNAUTHORIZED", message: "Token de autenticação ausente ou inválido." });
       }
 
-      const usage = await getFirestoreUsage(authResult.uid, rawToken);
+      const usage = await getFirestoreUsage(authResult.uid, rawToken, authResult.email);
       return res.json({ success: true, usage });
     } catch (error: any) {
       console.error("Erro na rota /api/ai/usage:", error);
@@ -486,11 +506,12 @@ async function startServer() {
       }
 
       const userId = authResult.uid;
+      const userEmail = authResult.email;
 
       // 2. Verificação e Reserva Atômica da Cota no Firestore (Máximo 2 por dia)
       let usageReservation;
       try {
-        usageReservation = await reserveFirestoreUsage(userId, rawToken);
+        usageReservation = await reserveFirestoreUsage(userId, rawToken, userEmail);
         reservedUserUid = userId;
       } catch (err: any) {
         if (err.statusCode === 429 || err.message === "LIMITE_ATINGIDO") {
