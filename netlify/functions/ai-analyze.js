@@ -138,9 +138,15 @@ Retorne EXATAMENTE um objeto JSON com essas chaves e seus respectivos tipos, sem
             },
             required: ["healthStatus", "score", "headline", "summaryText", "keyHighlights", "attentionPoints", "actionPlan"]
           },
-          maxOutputTokens: 1024,
+          maxOutputTokens: 2048,
           temperature: 0.4
-        }
+        },
+        safetySettings: [
+          { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_NONE" },
+          { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_NONE" },
+          { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_NONE" },
+          { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_NONE" }
+        ]
       })
     });
 
@@ -150,7 +156,9 @@ Retorne EXATAMENTE um objeto JSON com essas chaves e seus respectivos tipos, sem
     }
 
     const data = await response.json();
-    const responseText = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+    const candidate = data.candidates?.[0];
+    const responseText = candidate?.content?.parts?.[0]?.text || "{}";
+    const finishReason = candidate?.finishReason || "UNKNOWN";
     
     // Extração robusta: encontra o primeiro '{' e o último '}'
     const firstBrace = responseText.indexOf('{');
@@ -160,7 +168,7 @@ Retorne EXATAMENTE um objeto JSON com essas chaves e seus respectivos tipos, sem
     if (firstBrace !== -1 && lastBrace !== -1 && lastBrace >= firstBrace) {
       cleanText = responseText.substring(firstBrace, lastBrace + 1);
     } else {
-      throw new Error(`A inteligência artificial retornou um formato inválido: ${responseText}`);
+      throw new Error(`[Corte: ${finishReason}] A IA retornou um formato inválido: ${responseText}`);
     }
 
     let parsed = JSON.parse(cleanText);
