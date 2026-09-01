@@ -85,8 +85,8 @@ export async function handler(event) {
       }
     }
 
-    // Se o summary for vazio (sem dados reais), retorna erro amigável para evitar timeout da IA
-    if (summary.totalIncome === 0 && summary.totalExpenses === 0 && (!summary.cards || summary.cards.length === 0)) {
+    // Se o summary for vazio (sem movimentações), retorna erro amigável para evitar timeout/alucinação da IA
+    if (summary.totalIncome === 0 && summary.totalExpenses === 0) {
       if (usageReservation && usageReservation.limit !== "Ilimitado") {
         await rollbackFirestoreUsage(userId, rawToken).catch(() => {});
       }
@@ -147,7 +147,18 @@ Retorne EXATAMENTE um objeto JSON seguindo a estrutura:
 
     const data = await response.json();
     const responseText = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-    const cleanText = responseText.replace(/```json/gi, "").replace(/```/g, "").trim();
+    
+    // Extração robusta: encontra o primeiro '{' e o último '}'
+    const firstBrace = responseText.indexOf('{');
+    const lastBrace = responseText.lastIndexOf('}');
+    
+    let cleanText = "{}";
+    if (firstBrace !== -1 && lastBrace !== -1 && lastBrace >= firstBrace) {
+      cleanText = responseText.substring(firstBrace, lastBrace + 1);
+    } else {
+      throw new Error(`A inteligência artificial retornou um formato inválido: ${responseText}`);
+    }
+
     let parsed = JSON.parse(cleanText);
 
     return {
