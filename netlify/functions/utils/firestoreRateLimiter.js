@@ -42,8 +42,6 @@ function getAdminFirestore() {
 
 export async function reserveFirestoreUsage(userId, rawToken, userEmail) {
   const today = getTodayDateString();
-  const db = getAdminFirestore();
-  const docRef = db.doc(`users/${userId}/ai_usage/daily`);
 
   if (userEmail === "marlonkipson95@gmail.com") {
     return {
@@ -56,6 +54,9 @@ export async function reserveFirestoreUsage(userId, rawToken, userEmail) {
   }
 
   try {
+    const db = getAdminFirestore();
+    const docRef = db.doc(`users/${userId}/ai_usage/daily`);
+
     const result = await db.runTransaction(async (transaction) => {
       const snap = await transaction.get(docRef);
       let currentUsed = 0;
@@ -108,10 +109,11 @@ export async function reserveFirestoreUsage(userId, rawToken, userEmail) {
 
 export async function rollbackFirestoreUsage(userId, rawToken) {
   const today = getTodayDateString();
-  const db = getAdminFirestore();
-  const docRef = db.doc(`users/${userId}/ai_usage/daily`);
 
   try {
+    const db = getAdminFirestore();
+    const docRef = db.doc(`users/${userId}/ai_usage/daily`);
+
     await db.runTransaction(async (transaction) => {
       const snap = await transaction.get(docRef);
       if (!snap.exists) return;
@@ -138,8 +140,6 @@ export async function rollbackFirestoreUsage(userId, rawToken) {
 
 export async function getFirestoreUsage(userId, rawToken, userEmail) {
   const today = getTodayDateString();
-  const db = getAdminFirestore();
-  const docRef = db.doc(`users/${userId}/ai_usage/daily`);
 
   if (userEmail === "marlonkipson95@gmail.com") {
     return {
@@ -152,6 +152,9 @@ export async function getFirestoreUsage(userId, rawToken, userEmail) {
   }
 
   try {
+    const db = getAdminFirestore();
+    const docRef = db.doc(`users/${userId}/ai_usage/daily`);
+
     const snap = await docRef.get();
     let currentUsed = 0;
 
