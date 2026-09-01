@@ -121,7 +121,7 @@ Retorne EXATAMENTE um objeto JSON seguindo a estrutura:
 }`;
 
     // Chamada nativa via fetch (REST API) para evitar problemas de dependência (esbuild) no Netlify
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=${apiKey}`;
     
     const response = await fetch(geminiUrl, {
       method: "POST",
@@ -147,7 +147,8 @@ Retorne EXATAMENTE um objeto JSON seguindo a estrutura:
 
     const data = await response.json();
     const responseText = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-    let parsed = JSON.parse(responseText);
+    const cleanText = responseText.replace(/```json/gi, "").replace(/```/g, "").trim();
+    let parsed = JSON.parse(cleanText);
 
     return {
       statusCode: 200,
@@ -162,7 +163,7 @@ Retorne EXATAMENTE um objeto JSON seguindo a estrutura:
     
     try {
       const authUser = await verifyFirebaseToken(authHeader).catch(() => null);
-      if (authUser) {
+      if (authUser && usageReservation && usageReservation.limit !== "Ilimitado") {
         await rollbackFirestoreUsage(authUser.uid, rawToken).catch(() => {});
       }
     } catch (e) { /* Ignora */ }
