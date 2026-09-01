@@ -134,7 +134,7 @@ Retorne EXATAMENTE um objeto JSON seguindo a estrutura:
         }],
         generationConfig: {
           responseMimeType: "application/json",
-          maxOutputTokens: 350,
+          maxOutputTokens: 1024,
           temperature: 0.4
         }
       })
