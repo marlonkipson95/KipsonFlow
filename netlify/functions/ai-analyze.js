@@ -13,71 +13,88 @@ export async function handler(event) {
       return { statusCode: 405, body: JSON.stringify({ error: "Method Not Allowed" }) };
     }
 
-  // 1. Validação de Autenticação
-  const authHeader = event.headers?.authorization || event.headers?.Authorization;
-  const rawToken = authHeader && typeof authHeader === "string" && authHeader.startsWith("Bearer ")
-    ? authHeader.substring(7).trim()
-    : undefined;
+    // 1. Validação de Autenticação
+    const authHeader = event.headers?.authorization || event.headers?.Authorization;
+    const rawToken = authHeader && typeof authHeader === "string" && authHeader.startsWith("Bearer ")
+      ? authHeader.substring(7).trim()
+      : undefined;
 
-  const authUser = await verifyFirebaseToken(authHeader);
+    const authUser = await verifyFirebaseToken(authHeader);
 
-  if (!authUser) {
-    return {
-      statusCode: 401,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        error: "UNAUTHORIZED",
-        message: "Autenticação obrigatória. Faça login para usar a análise financeira com IA."
-      })
-    };
-  }
-
-  const userId = authUser.uid;
-  const userEmail = authUser.email;
-  let usageReservation = null;
-
-  // 2. Reserva de Cota no Firestore via Transação Atômica
-  try {
-    usageReservation = await reserveFirestoreUsage(userId, rawToken, userEmail);
-  } catch (rateErr) {
-    if (rateErr.statusCode === 429 || rateErr.message === "LIMITE_ATINGIDO") {
+    if (!authUser) {
       return {
-        statusCode: 429,
+        statusCode: 401,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          error: "LIMITE_ATINGIDO",
-          message: "Limite diário de 2 análises financeiras atingido. Renovação diária às 00:00 (Brasília).",
-          usage: {
-            used: rateErr.used || 2,
-            limit: MAX_DAILY_FINANCIAL_ANALYSIS,
-            remaining: 0,
-            date: rateErr.date || getTodayDateString()
-          }
+          error: "UNAUTHORIZED",
+          message: "Autenticação obrigatória. Faça login para usar a análise financeira com IA."
         })
       };
     }
-  }
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    await rollbackFirestoreUsage(userId, rawToken);
-    return {
-      statusCode: 503,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ error: "Chave de API do Gemini não configurada (GEMINI_API_KEY)." })
-    };
-  }
+    const userId = authUser.uid;
+    const userEmail = authUser.email;
+    let usageReservation = null;
 
-  try {
+    // 2. Reserva de Cota no Firestore via Transação Atômica
+    try {
+      usageReservation = await reserveFirestoreUsage(userId, rawToken, userEmail);
+    } catch (rateErr) {
+      if (rateErr.statusCode === 429 || rateErr.message === "LIMITE_ATINGIDO") {
+        return {
+          statusCode: 429,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            error: "LIMITE_ATINGIDO",
+            message: "Limite diário de 2 análises financeiras atingido. Renovação diária às 00:00 (Brasília).",
+            usage: {
+              used: rateErr.used || 2,
+              limit: MAX_DAILY_FINANCIAL_ANALYSIS,
+              remaining: 0,
+              date: rateErr.date || getTodayDateString()
+            }
+          })
+        };
+      }
+      throw rateErr;
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      if (usageReservation && usageReservation.limit !== "Ilimitado") {
+        await rollbackFirestoreUsage(userId, rawToken).catch(() => {});
+      }
+      return {
+        statusCode: 503,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ error: "Chave de API do Gemini não configurada (GEMINI_API_KEY)." })
+      };
+    }
+
+    // Processamento da IA
     const ai = new GoogleGenAI({ apiKey });
     const { summary } = JSON.parse(event.body || "{}");
 
     if (!summary) {
-      await rollbackFirestoreUsage(userId, rawToken);
+      if (usageReservation && usageReservation.limit !== "Ilimitado") {
+        await rollbackFirestoreUsage(userId, rawToken).catch(() => {});
+      }
       return {
         statusCode: 400,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ error: "Resumo financeiro não informado." })
+      }
+    }
+
+    // Se o summary for vazio (sem dados reais), retorna erro amigável para evitar timeout da IA
+    if (summary.totalIncome === 0 && summary.totalExpenses === 0 && (!summary.cards || summary.cards.length === 0)) {
+      if (usageReservation && usageReservation.limit !== "Ilimitado") {
+        await rollbackFirestoreUsage(userId, rawToken).catch(() => {});
+      }
+      return {
+        statusCode: 400,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ error: "Sua conta ainda não possui receitas ou despesas cadastradas para análise. Adicione alguns lançamentos primeiro!" })
       };
     }
 
@@ -120,21 +137,26 @@ Retorne EXATAMENTE um objeto JSON seguindo a estrutura:
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ success: true, analysis: parsed, usage: usageReservation })
     };
+
   } catch (error) {
-    if (usageReservation && usageReservation.limit !== "Ilimitado") {
-      // Tenta rollback apenas se a reserva foi feita para um usuário comum
-      const authHeader = event.headers?.authorization || event.headers?.Authorization;
-      const rawToken = authHeader ? authHeader.substring(7).trim() : undefined;
+    console.error("Erro fatal no ai-analyze:", error);
+    const authHeader = event.headers?.authorization || event.headers?.Authorization;
+    const rawToken = authHeader ? authHeader.substring(7).trim() : undefined;
+    
+    try {
       const authUser = await verifyFirebaseToken(authHeader).catch(() => null);
       if (authUser) {
         await rollbackFirestoreUsage(authUser.uid, rawToken).catch(() => {});
       }
-    }
+    } catch (e) { /* Ignora */ }
+
     return {
       statusCode: 500,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ error: error.message || "Falha técnica ao processar análise financeira.", stack: error.stack })
+      body: JSON.stringify({ 
+        error: error.message || "Falha técnica ao processar análise financeira.", 
+        stack: error.stack 
+      })
     };
   }
 }
-
