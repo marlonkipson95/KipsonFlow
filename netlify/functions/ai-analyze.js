@@ -1,4 +1,4 @@
-import { GoogleGenAI } from "@google/genai";
+
 import { verifyFirebaseToken } from "./utils/firebaseAuth.js";
 import {
   reserveFirestoreUsage,
@@ -72,7 +72,6 @@ export async function handler(event) {
     }
 
     // Processamento da IA
-    const ai = new GoogleGenAI({ apiKey });
     const { summary } = JSON.parse(event.body || "{}");
 
     if (!summary) {
@@ -114,22 +113,40 @@ Retorne EXATAMENTE um objeto JSON seguindo a estrutura:
 {
   "healthStatus": "Ótima" | "Equilibrada" | "Alerta" | "Crítica",
   "score": 0 a 100,
-  "headline": "Frase de impacto resumindo a situação financeira do mês",
-  "summaryText": "Texto explicativo de 2 a 3 parágrafos analisando os gastos, receitas e comprometimento",
+  "headline": "Frase curta de impacto",
+  "summaryText": "1 parágrafo EXTREMAMENTE CURTO e direto analisando a situação.",
   "keyHighlights": ["Destaque 1", "Destaque 2"],
   "attentionPoints": ["Ponto 1", "Ponto 2"],
-  "actionPlan": ["Recomendação 1", "Recomendação 2", "Recomendação 3"]
+  "actionPlan": ["Ação 1", "Ação 2"]
 }`;
 
-    const response = await ai.models.generateContent({
-      model: "gemini-1.5-flash",
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-      }
+    // Chamada nativa via fetch (REST API) para evitar problemas de dependência (esbuild) no Netlify
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+    
+    const response = await fetch(geminiUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        contents: [{
+          parts: [{ text: prompt }]
+        }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          maxOutputTokens: 350,
+          temperature: 0.4
+        }
+      })
     });
 
-    const responseText = response.text || "{}";
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(`Erro na API do Gemini: ${response.status} - ${JSON.stringify(errData)}`);
+    }
+
+    const data = await response.json();
+    const responseText = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
     let parsed = JSON.parse(responseText);
 
     return {
