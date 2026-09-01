@@ -109,16 +109,7 @@ DIRETRIZES RIGOROSAS:
 3. Se houver despesas futuras de cartão ou parcelas, alerte sobre a necessidade de reserva de liquidez.
 4. Responda em Português do Brasil de forma estruturada.
 
-Retorne EXATAMENTE um objeto JSON seguindo a estrutura:
-{
-  "healthStatus": "Ótima" | "Equilibrada" | "Alerta" | "Crítica",
-  "score": 0 a 100,
-  "headline": "Frase curta de impacto",
-  "summaryText": "1 parágrafo EXTREMAMENTE CURTO e direto analisando a situação.",
-  "keyHighlights": ["Destaque 1", "Destaque 2"],
-  "attentionPoints": ["Ponto 1", "Ponto 2"],
-  "actionPlan": ["Ação 1", "Ação 2"]
-}`;
+Retorne EXATAMENTE um objeto JSON com essas chaves e seus respectivos tipos, sem nenhum texto adicional.`;
 
     // Chamada nativa via fetch (REST API) para evitar problemas de dependência (esbuild) no Netlify
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=${apiKey}`;
@@ -134,6 +125,19 @@ Retorne EXATAMENTE um objeto JSON seguindo a estrutura:
         }],
         generationConfig: {
           responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              healthStatus: { type: "STRING", description: "Deve ser exatamente: 'Ótima', 'Equilibrada', 'Alerta', ou 'Crítica'" },
+              score: { type: "INTEGER", description: "Nota de 0 a 100" },
+              headline: { type: "STRING", description: "Frase curta de impacto" },
+              summaryText: { type: "STRING", description: "1 parágrafo EXTREMAMENTE CURTO e direto analisando a situação." },
+              keyHighlights: { type: "ARRAY", items: { type: "STRING" }, description: "Lista de destaques positivos" },
+              attentionPoints: { type: "ARRAY", items: { type: "STRING" }, description: "Lista de alertas ou pontos fracos" },
+              actionPlan: { type: "ARRAY", items: { type: "STRING" }, description: "Ações sugeridas" }
+            },
+            required: ["healthStatus", "score", "headline", "summaryText", "keyHighlights", "attentionPoints", "actionPlan"]
+          },
           maxOutputTokens: 1024,
           temperature: 0.4
         }
