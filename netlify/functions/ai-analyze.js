@@ -8,9 +8,10 @@ import {
 } from "./utils/firestoreRateLimiter.js";
 
 export async function handler(event) {
-  if (event.httpMethod !== "POST") {
-    return { statusCode: 405, body: JSON.stringify({ error: "Method Not Allowed" }) };
-  }
+  try {
+    if (event.httpMethod !== "POST") {
+      return { statusCode: 405, body: JSON.stringify({ error: "Method Not Allowed" }) };
+    }
 
   // 1. Validação de Autenticação
   const authHeader = event.headers?.authorization || event.headers?.Authorization;
@@ -104,7 +105,7 @@ Retorne EXATAMENTE um objeto JSON seguindo a estrutura:
 }`;
 
     const response = await ai.models.generateContent({
-      model: "gemini-3.6-flash",
+      model: "gemini-1.5-flash",
       contents: prompt,
       config: {
         responseMimeType: "application/json",
@@ -120,11 +121,19 @@ Retorne EXATAMENTE um objeto JSON seguindo a estrutura:
       body: JSON.stringify({ success: true, analysis: parsed, usage: usageReservation })
     };
   } catch (error) {
-    await rollbackFirestoreUsage(userId, rawToken);
+    if (usageReservation && usageReservation.limit !== "Ilimitado") {
+      // Tenta rollback apenas se a reserva foi feita para um usuário comum
+      const authHeader = event.headers?.authorization || event.headers?.Authorization;
+      const rawToken = authHeader ? authHeader.substring(7).trim() : undefined;
+      const authUser = await verifyFirebaseToken(authHeader).catch(() => null);
+      if (authUser) {
+        await rollbackFirestoreUsage(authUser.uid, rawToken).catch(() => {});
+      }
+    }
     return {
       statusCode: 500,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ error: error.message || "Falha técnica ao processar análise financeira." })
+      body: JSON.stringify({ error: error.message || "Falha técnica ao processar análise financeira.", stack: error.stack })
     };
   }
 }
