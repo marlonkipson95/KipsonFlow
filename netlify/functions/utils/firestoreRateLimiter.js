@@ -16,23 +16,23 @@ export function getTodayDateString() {
 }
 
 function getAdminFirestore() {
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT) {
+    throw new Error("FIREBASE_SERVICE_ACCOUNT não configurado. Forçando fallback REST.");
+  }
+
   let app;
   if (!getApps().length) {
-    if (process.env.FIREBASE_SERVICE_ACCOUNT) {
-      try {
-        const sa = typeof process.env.FIREBASE_SERVICE_ACCOUNT === "string"
-          ? JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)
-          : process.env.FIREBASE_SERVICE_ACCOUNT;
-        app = initializeApp({
-          credential: cert(sa),
-          projectId: sa.project_id || FIREBASE_PROJECT_ID
-        });
-      } catch (err) {
-        console.warn("Aviso ao carregar FIREBASE_SERVICE_ACCOUNT:", err);
-        app = initializeApp({ projectId: FIREBASE_PROJECT_ID });
-      }
-    } else {
-      app = initializeApp({ projectId: FIREBASE_PROJECT_ID });
+    try {
+      const sa = typeof process.env.FIREBASE_SERVICE_ACCOUNT === "string"
+        ? JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)
+        : process.env.FIREBASE_SERVICE_ACCOUNT;
+      app = initializeApp({
+        credential: cert(sa),
+        projectId: sa.project_id || FIREBASE_PROJECT_ID
+      });
+    } catch (err) {
+      console.warn("Aviso ao carregar FIREBASE_SERVICE_ACCOUNT:", err);
+      throw new Error("FIREBASE_SERVICE_ACCOUNT inválido.");
     }
   } else {
     app = getApps()[0];

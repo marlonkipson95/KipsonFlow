@@ -8,22 +8,22 @@ const FIREBASE_PROJECT_ID = process.env.VITE_FIREBASE_PROJECT_ID || "aulafirebas
 const FIREBASE_API_KEY = process.env.VITE_FIREBASE_API_KEY || "AIzaSyDtKk_zoawOtwBIdbW8uwzYphBEhyDFugs";
 
 function getAdminApp() {
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT) {
+    throw new Error("FIREBASE_SERVICE_ACCOUNT não configurado. Abortando admin SDK fallback.");
+  }
+
   if (!getApps().length) {
-    if (process.env.FIREBASE_SERVICE_ACCOUNT) {
-      try {
-        const sa = typeof process.env.FIREBASE_SERVICE_ACCOUNT === "string"
-          ? JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)
-          : process.env.FIREBASE_SERVICE_ACCOUNT;
-        return initializeApp({
-          credential: cert(sa),
-          projectId: sa.project_id || FIREBASE_PROJECT_ID
-        });
-      } catch (err) {
-        console.warn("[Auth] Aviso ao carregar FIREBASE_SERVICE_ACCOUNT:", err);
-        return initializeApp({ projectId: FIREBASE_PROJECT_ID });
-      }
-    } else {
-      return initializeApp({ projectId: FIREBASE_PROJECT_ID });
+    try {
+      const sa = typeof process.env.FIREBASE_SERVICE_ACCOUNT === "string"
+        ? JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)
+        : process.env.FIREBASE_SERVICE_ACCOUNT;
+      return initializeApp({
+        credential: cert(sa),
+        projectId: sa.project_id || FIREBASE_PROJECT_ID
+      });
+    } catch (err) {
+      console.warn("[Auth] Aviso ao carregar FIREBASE_SERVICE_ACCOUNT:", err);
+      throw new Error("FIREBASE_SERVICE_ACCOUNT inválido.");
     }
   }
   return getApps()[0];
